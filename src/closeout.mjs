@@ -126,6 +126,47 @@ export async function npmRelease(directory, { name, version }, commit, { publish
 }
 
 const GROUPED_RELEASE_CONFIG = 'metaharness.pendingGroupedRelease';
+const HIGH_RISK_PATH_RE = /(?:^|\/)(?:auth|security|secret|secrets|keys?|tokens?|credentials?|permissions?|agent-user|sudo|crypto|signing|tls|oauth|passkeys?|webauthn|preflight|gate-adapters|submission-guard|hooks?|sandbox|package\.json|plugin\.json|pnpm-lock\.yaml|package-lock\.json|Dockerfile|docker-compose[^/]*|\.github\/|nginx|systemd|launchd)(?:[./_-]|$)/i;
+const MAX_LOW_RISK_FILES = 10;
+const MAX_LOW_RISK_DIFF_BYTES = 15_000;
+
+export function assessCloseoutReviewNeed({
+  changedFiles = [],
+  diffBytes = 0,
+  gate = null,
+  pkg = null,
+  deployFn = null,
+  reviewPolicy,
+  reviewRequired = false,
+  reviewer = null,
+  reviewFn = null,
+  autoLand = true,
+} = {}) {
+  const configured = reviewPolicy || process.env.MH_REVIEW_POLICY || 'risk-tiered';
+  const policy = ['always', 'risk-tiered', 'never'].includes(configured) ? configured : 'risk-tiered';
+  if (autoLand === false) return { required: true, policy, reason: 'explicit-review-only-closeout', changedFiles, diffBytes };
+  if (reviewRequired === true) return { required: true, policy, reason: 'explicit-review-required', changedFiles, diffBytes };
+  if (reviewer) return { required: true, policy, reason: 'explicit-reviewer-requested', changedFiles, diffBytes };
+  if (typeof reviewFn === 'function' && !reviewPolicy) {
+    return { required: true, policy: 'always', reason: 'explicit-review-handler', changedFiles, diffBytes };
+  }
+  if (policy === 'always') return { required: true, policy, reason: 'policy-always', changedFiles, diffBytes };
+  if (policy === 'never') return { required: false, policy, reason: 'policy-never', changedFiles, diffBytes };
+  if (!gate || gate.passed !== true || gate.status === 'unconfigured') {
+    return { required: true, policy, reason: 'deterministic-gate-not-verified', changedFiles, diffBytes };
+  }
+  if (pkg) return { required: true, policy, reason: 'public-package-release', changedFiles, diffBytes };
+  if (typeof deployFn === 'function') return { required: true, policy, reason: 'automatic-deployment', changedFiles, diffBytes };
+  const riskyFile = changedFiles.find(file => HIGH_RISK_PATH_RE.test(String(file)));
+  if (riskyFile) return { required: true, policy, reason: `high-risk-path:${riskyFile}`, changedFiles, diffBytes };
+  if (changedFiles.length > MAX_LOW_RISK_FILES) {
+    return { required: true, policy, reason: `changed-files-exceed-${MAX_LOW_RISK_FILES}`, changedFiles, diffBytes };
+  }
+  if (diffBytes > MAX_LOW_RISK_DIFF_BYTES) {
+    return { required: true, policy, reason: `diff-bytes-exceed-${MAX_LOW_RISK_DIFF_BYTES}`, changedFiles, diffBytes };
+  }
+  return { required: false, policy, reason: 'low-risk-deterministic-gate-passed', changedFiles, diffBytes };
+}
 
 async function defaultSiblingJobs(cwd, excludeJobId) {
   try {
@@ -141,7 +182,8 @@ async function defaultSiblingJobs(cwd, excludeJobId) {
 
 export async function closeOutJob({ cwd, branch, baseCommit, commit = baseCommit, author, task, evidence, threadId, verifyCandidate,
   dispatchFn, reviewer, availableHarnesses, allowUnknownAuth, includedUsageOnly, retryId, reviewFn, superseded = [], autoLand = true, allowance,
-  publishedCommit, releaseFn = npmRelease, deployFn, siblingJobsFn = defaultSiblingJobs }) {
+  publishedCommit, releaseFn = npmRelease, deployFn, siblingJobsFn = defaultSiblingJobs,
+  reviewPolicy, reviewRequired = false }) {
   let directory, review, landing, gate, release;
   let phase = 'landing';
   const approve = async target => {
@@ -221,8 +263,34 @@ export async function closeOutJob({ cwd, branch, baseCommit, commit = baseCommit
       evidence = { ...evidence, gate };
     }
     if (!existing) {
-      await approve(`${target.commit}...${candidate}`);
-      if (cancellationResult()) return { ...cancellationResult(), review };
+      const changedFiles = checkedGit(directory, ['diff', '--name-only', target.commit, candidate, '--'], 'Listing landed candidate paths')
+        .split('\n').map(line => line.trim()).filter(Boolean);
+      const diffBytes = Buffer.byteLength(patch, 'utf8');
+      const reviewNeed = assessCloseoutReviewNeed({
+        changedFiles, diffBytes, gate, pkg, deployFn, reviewPolicy, reviewRequired, reviewer, reviewFn, autoLand,
+      });
+      if (reviewNeed.required) {
+        await approve(`${target.commit}...${candidate}`);
+        if (cancellationResult()) return { ...cancellationResult(), review };
+      } else {
+        review = {
+          ok: true,
+          skipped: true,
+          policy: reviewNeed.policy,
+          verdict: 'SKIPPED_LOW_RISK',
+          reason: reviewNeed.reason,
+          changedFiles,
+          diffBytes,
+          review: {
+            verdict: 'APPROVE',
+            parsed: true,
+            skipped: true,
+            riskScore: 1,
+            summary: `Skipped second-agent LLM diff review (${reviewNeed.reason}); deterministic Code Quality gate passed.`,
+            findings: [],
+          },
+        };
+      }
 
       phase = 'release-preflight';
       if (pkg) await releaseFn(directory, pkg, candidate);

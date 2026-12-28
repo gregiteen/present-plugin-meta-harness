@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { closeOutJob, npmRelease } from '../src/closeout.mjs';
+import { assessCloseoutReviewNeed, closeOutJob, npmRelease } from '../src/closeout.mjs';
 import { runQualityGate } from '../src/gate.mjs';
 import { dispatchWithReceipt } from './orchestrator-context.mjs';
 import { sweepJobBranches } from '../src/job-branches.mjs';
@@ -409,4 +409,56 @@ test('runQualityGate waits and retries on code-quality machine-wide lock content
   assert.equal(result.status, 'passed');
   assert.equal(calls, 3);
   assert.equal(sleeps, 2);
+});
+
+test('risk-tiered closeout skips spawning a second CLI review agent on bounded low-risk diffs that pass Code Quality gates', async t => {
+  const fixture = repo(t);
+  fs.mkdirSync(path.join(fixture.cwd, 'src'), { recursive: true });
+  const job = changedJob(fixture, 'src/feature-helper.mjs');
+  let reviewCalls = 0;
+  const result = await closeOutJob({
+    ...job,
+    reviewPolicy: 'risk-tiered',
+    verifyCandidate: async () => ({ passed: true, status: 'passed', tier: 'full' }),
+    reviewFn: async () => { reviewCalls += 1; return approveReview(); },
+  });
+  assert.equal(result.ok, true, result.error);
+  assert.equal(reviewCalls, 0);
+  assert.equal(result.review?.skipped, true);
+  assert.equal(result.review?.verdict, 'SKIPPED_LOW_RISK');
+  assert.equal(result.review?.reason, 'low-risk-deterministic-gate-passed');
+  assert.equal(fixture.remoteGit('show', 'HEAD:src/feature-helper.mjs'), 'job work\n');
+});
+
+test('risk-tiered closeout enforces full adversarial review on high-risk paths, unconfigured gates, or explicit reviewRequired', async t => {
+  for (const [filename, gate, extra, expectedReason] of [
+    ['src/auth/token-verify.mjs', { passed: true, status: 'passed', tier: 'full' }, {}, /high-risk-path/],
+    ['plugin.json', { passed: true, status: 'passed', tier: 'full' }, {}, /high-risk-path/],
+    ['src/feature-helper.mjs', { passed: true, status: 'unconfigured' }, {}, /deterministic-gate-not-verified/],
+    ['src/feature-helper.mjs', { passed: true, status: 'passed', tier: 'full' }, { reviewRequired: true }, /explicit-review-required/],
+  ]) {
+    const assessment = assessCloseoutReviewNeed({
+      changedFiles: [filename],
+      diffBytes: 120,
+      gate,
+      reviewPolicy: 'risk-tiered',
+      ...extra,
+    });
+    assert.equal(assessment.required, true);
+    assert.match(assessment.reason, expectedReason);
+  }
+
+  const fixture = repo(t);
+  fs.mkdirSync(path.join(fixture.cwd, 'src', 'security'), { recursive: true });
+  const job = changedJob(fixture, 'src/security/guard.mjs');
+  let reviewCalls = 0;
+  const result = await closeOutJob({
+    ...job,
+    reviewPolicy: 'risk-tiered',
+    verifyCandidate: async () => ({ passed: true, status: 'passed', tier: 'full' }),
+    reviewFn: async () => { reviewCalls += 1; return approveReview(); },
+  });
+  assert.equal(result.ok, true, result.error);
+  assert.equal(reviewCalls, 1);
+  assert.equal(result.review?.skipped, undefined);
 });
