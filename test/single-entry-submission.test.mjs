@@ -12,7 +12,7 @@ import path from 'node:path';
 import { run, directSubmissionRefusal } from '../cli.mjs';
 import { dispatchWithReceipt } from '../src/dispatch.mjs';
 import { runInOrchestratorContext, orchestratorMarker, isOrchestratorContext, requireDispatchAdmission } from '../src/submission-guard.mjs';
-import { requireOrchestratorSubmission, SUBMISSION_BYPASS, ORCHESTRATION_COMMAND } from '../src/submission-guard.mjs';
+import { requireOrchestratorSubmission, SUBMISSION_BYPASS, ORCHESTRATION_COMMAND, PROJECT_MANAGER_COMMAND, issueProjectManagerHandoff, runInProjectManagerContext, PM_HANDOFF_FLAG } from '../src/submission-guard.mjs';
 import { OPERATOR_DIRECT_FLAG, OPERATOR_DIRECT_ENV, ORCHESTRATOR_ISSUED_ENV, SUBMISSION, submissionProvenance, submissionRecord } from '../src/submission-guard.mjs';
 import { MIGRATION_PENDING_ENV, MIGRATION_PENDING_PRODUCERS, submissionDetail } from '../src/submission-guard.mjs';
 import { orchestrateGoal } from '../src/orchestrator.mjs';
@@ -49,7 +49,7 @@ test('a direct route --execute is refused with the shared submission-bypass guar
   assert.equal(result.failureKind, SUBMISSION_BYPASS);
   assert.equal(result.launchPrevented, true);
   assert.equal(result.operatorAction, ORCHESTRATION_COMMAND);
-  assert.match(result.error, /orchestrate/);
+  assert.match(result.error, /project-manager run/);
 });
 
 test('a direct coordinate --execute is refused with the shared submission-bypass guard', async () => {
@@ -222,14 +222,26 @@ test('the refusal names the orchestrate command and the retired operator hatch',
     stdin: JSON.stringify({ agent: 'codex', cwd: process.cwd(), prompt: 'do the work' }),
   });
   assert.equal(result.failureKind, SUBMISSION_BYPASS);
-  assert.match(result.error, /orchestrate "<task>" --execute --json/);
+  assert.match(result.error, /project-manager run/);
   assert.match(result.error, /single entry point/);
   assert.match(result.error, /--operator-direct/);
   assert.match(result.error, /no longer admit/);
 });
 
-test('the sanctioned arms are never refused: orchestrate, planning reads and review', () => {
-  assert.equal(directSubmissionRefusal('orchestrate', ['orchestrate', 'do it', '--execute']), null);
+test('direct orchestrate is refused; only Project Manager handoff or context admits it; planning reads and review stay open', () => {
+  const directExec = directSubmissionRefusal('orchestrate', ['orchestrate', 'do it', '--execute']);
+  assert.ok(directExec);
+  assert.equal(directExec.failureKind, SUBMISSION_BYPASS);
+  assert.equal(directExec.operatorAction, PROJECT_MANAGER_COMMAND);
+  assert.ok(directSubmissionRefusal('orchestrate', ['orchestrate', 'do it']));
+  const { ticketId } = issueProjectManagerHandoff({ title: 'Project Manager 11111111-1111-1111-1111-111111111111', cwd: process.cwd() });
+  const pmArgs = ['orchestrate', 'do it', '--title', 'Project Manager 11111111-1111-1111-1111-111111111111', '--cwd', process.cwd(), '--execute', PM_HANDOFF_FLAG, ticketId];
+  assert.equal(directSubmissionRefusal('orchestrate', pmArgs), null);
+  assert.equal(directSubmissionRefusal('orchestrate', pmArgs, process.env, { consumeHandoff: true }), null);
+  assert.ok(directSubmissionRefusal('orchestrate', pmArgs), 'consumed ticket cannot be replayed');
+  runInProjectManagerContext(() => {
+    assert.equal(directSubmissionRefusal('orchestrate', ['orchestrate', 'do it', '--execute']), null);
+  });
   assert.equal(directSubmissionRefusal('route', ['route', 'do it']), null);
   assert.equal(directSubmissionRefusal('coordinate', ['coordinate', 'do it']), null);
   assert.equal(directSubmissionRefusal('review', ['review', 'HEAD~1..HEAD']), null);
@@ -312,7 +324,7 @@ test('manual-only mode refuses automatic submissions and stops the usage drain',
   assert.equal((await retryIncludedJob('no-live-retry')).failureKind, 'manual-orchestration-only');
   const { runJobAction } = await import('../src/jobs-service.mjs');
   await assert.rejects(runJobAction('orchestrate-placement', {}), { status: 403 });
-  const missingTask = await cli(['orchestrate', '--manual', '--json']);
+  const missingTask = await runInProjectManagerContext(() => cli(['orchestrate', '--manual', '--json']));
   assert.match(missingTask.error, /requires a task description/);
 });
 

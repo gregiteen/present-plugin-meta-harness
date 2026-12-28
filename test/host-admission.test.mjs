@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { hostModule, quoteArgument } from '../src/executor.mjs';
 import { readManagedJobCount } from '../src/capacity.mjs';
 import { issuePeerAdmission } from '../src/peer-admission.mjs';
-import { runInOrchestratorContext } from '../src/submission-guard.mjs';
+import { runInOrchestratorContext, issueProjectManagerHandoff, PM_HANDOFF_FLAG } from '../src/submission-guard.mjs';
 const issueAdmission = request => runInOrchestratorContext(() => issuePeerAdmission(request, { trust: async () => ({ secret: 'fixture-only', self: 'fixture-origin', known: () => true }) }));
 
 test('a process that reused a historical job PID consumes no capacity', async t => {
@@ -161,11 +161,14 @@ test('the real runner holds at high load and drains the same request after load 
     // presents the orchestrator-issued context; the job receipt records it as
     // submission: "orchestrator-issued". The retired --operator-direct flag is refused.
     const authorized = ['dispatch', 'usage-retry', 'resume', 'fork'].includes(subcommand) || ['route','coordinate'].includes(subcommand) && args.includes('--execute');
+    const pmHandoff = subcommand === 'orchestrate' && args.includes('--execute');
     const flags = [...args.filter(arg => arg !== '--orchestrator-issued'), '--json'];
     if (authorized && !flags.includes('--stdin')) flags.push('--stdin');
     const input = request ? JSON.stringify(request) : '';
     const packet = authorized ? await issueAdmission({ target: 'fixture-peer', cwd, argv: ['total-recall','meta-harness',subcommand,...flags], input }) : null;
-    const receipt = await runPluginCommand(plugin, { cwd, subcommand, args: [...flags, ...(packet ? ['--peer-admission'] : [])],
+    const handoff = pmHandoff ? issueProjectManagerHandoff({ title: args[0] || null, cwd }) : null;
+    const receipt = await runPluginCommand(plugin, { cwd, subcommand,
+      args: [...flags, ...(packet ? ['--peer-admission'] : []), ...(handoff ? [PM_HANDOFF_FLAG, handoff.ticketId] : [])],
       ...(packet || request ? { stdinRequest: packet ? JSON.stringify(packet) : input } : {}) });
     return { code: receipt.exitCode, body: JSON.parse(receipt.stdout), diagnostic: receipt.stderr };
   }

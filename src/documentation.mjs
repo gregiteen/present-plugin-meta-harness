@@ -12,7 +12,7 @@ const exec = promisify(execFile);
 export const DOC_SOURCES = [
   { id: 'claude', index: 'https://code.claude.com/docs/llms.txt', prefix: 'https://code.claude.com/docs/', catalog:true },
   { id: 'codex', index: 'https://developers.openai.com/codex/llms.txt', prefix: 'https://learn.chatgpt.com/docs/', catalog:true },
-  { id: 'agy', index: 'https://antigravity.google/docs/cli/reference', prefix: 'https://antigravity.google/docs/' },
+  { id: 'agy', index: 'https://antigravity.google/docs/llms.txt', prefix: 'https://antigravity.google/docs/', catalog: true, markdownAliases: true },
   // cursor.com/docs and cursor.com/docs/llms.txt answer 308 to the Agents Window documentation on docs.grok.com (checked 2026-12-01).
   { id: 'cursor', index: 'https://docs.grok.com/build/agents-window/llms.txt', prefix: 'https://docs.grok.com/build/agents-window/', catalog:true, markdownExport:true },
   { id: 'dsh', repo: 'deepseek-ai/deepseek-harness', branch: 'master', directories: ['docs/', 'apps/cli/', 'packages/boot/'], index: 'https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/master/apps/cli/README.md' },
@@ -57,7 +57,7 @@ function sourcesFor(agent) {
   return selected;
 }
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
-const TTL = 24 * 60 * 60 * 1000;
+const TTL = 36 * 60 * 60 * 1000;
 function pageFile(directory,id,file){if(!/^[a-f0-9]{64}-[a-f0-9]{64}\.txt$/.test(file || ''))throw new Error('Invalid cached documentation filename');return path.join(directory,id,file);}
 function atomic(file, value) { fs.mkdirSync(path.dirname(file), { recursive: true }); const temp = `${file}.${process.pid}.tmp`; fs.writeFileSync(temp, value, { mode: 0o600 }); fs.renameSync(temp, file); }
 export function documentationDirectory() {
@@ -159,11 +159,12 @@ async function gitDocumentationPaths(source) {
   } finally { fs.rmSync(checkout, { recursive: true, force: true }); }
 }
 
-export async function refreshDocumentation({ directory = documentationDirectory(), agent, fetchImpl = fetch, now = () => new Date(), maxPages = 1500, readGitPaths = gitDocumentationPaths } = {}) {
+export async function refreshDocumentation({ directory = documentationDirectory(), agent, fetchImpl = fetch, now = () => new Date(), maxPages = 1500, maxSourceMs = 90_000, readGitPaths = gitDocumentationPaths } = {}) {
   const sources=sourcesFor(agent);
   if(!sources.length)throw new Error('Unknown documentation adapter');
   const reports=[];
   for(const source of sources) {
+    const sourceStartedAt = now().getTime();
     const previous=metadata(directory,source.id), pages=[], queue=[source.index], seen=new Set(), queued=new Set([pageIdentity(source,source.index)]), errors=[], discovered=new Set(), skipped=[];
     // `found` marks a link taken from HTML navigation. The vendor's catalog, the index and the repository tree are authoritative; a link found by scraping is not.
     const enqueue=(url,found=false)=>{
@@ -197,6 +198,9 @@ export async function refreshDocumentation({ directory = documentationDirectory(
       }
       // Bounded batches; follow the official index/navigation to cover agent features.
       while(queue.length) {
+        if (maxSourceMs > 0 && now().getTime() - sourceStartedAt > maxSourceMs) {
+          throw new Error(`Official documentation crawl exceeded per-source budget (${maxSourceMs}ms)`);
+        }
         const batch=[];
         while(queue.length && batch.length<4){const url=queue.shift();if(!seen.has(url)){seen.add(url);batch.push(url);}}
         if(seen.size>maxPages)throw new Error('Official documentation exceeds configured page budget');

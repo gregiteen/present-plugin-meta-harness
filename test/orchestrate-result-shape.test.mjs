@@ -11,6 +11,7 @@ import path from 'node:path';
 import { run, orchestrationOptions, parseArguments } from '../cli.mjs';
 import { orchestrateGoal } from '../src/orchestrator.mjs';
 import { finishOrchestrationJob, orchestrationJob, startOrchestrationJob } from '../src/usage-queue.mjs';
+import { runInProjectManagerContext } from '../src/submission-guard.mjs';
 import { decisionFixture } from './decision-fixture.mjs';
 
 const tmp = t => {
@@ -110,8 +111,8 @@ test('a detached orchestration reserves the caller job id with --background-key'
   const previousExitCode = process.exitCode;
   console.log = (...parts) => printed.push(parts.join(' '));
   try {
-    await run(['node', 'total-recall', 'meta-harness', 'orchestrate', 'Reserve this job', '--execute',
-      '--background', '--background-key', key, '--json']);
+    await runInProjectManagerContext(() => run(['node', 'total-recall', 'meta-harness', 'orchestrate', 'Reserve this job', '--execute',
+      '--background', '--background-key', key, '--json']));
   } finally {
     console.log = log;
     process.exitCode = previousExitCode;

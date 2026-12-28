@@ -100,7 +100,7 @@ test('direct route --execute and dispatch --stdin are refused as operator submis
     assert.equal(run.status, 1, run.stderr);
     const outcome = JSON.parse(run.stdout.trim());
     assert.equal(outcome.failureKind, 'submission-bypass');
-    assert.match(outcome.error, /orchestrate/);
+    assert.match(outcome.error, /project-manager run/);
     assert.equal(outcome.background, undefined);
   }
   // Metaharness is the only entry point: a direct dispatch is refused before any agent launch or edit notice.

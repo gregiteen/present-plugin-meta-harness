@@ -415,10 +415,13 @@ function claudeFixture(t) {
   fs.writeFileSync(path.join(cwd, 'claude'), '', { mode: 0o700 });
   const probe = async (file, args) => ({ exitCode: 0, stdout: args.includes('auth')
     ? JSON.stringify({ loggedIn: true, apiProvider: 'firstParty', authMethod: 'oauth_token', orgId: 'org', subscriptionType: 'max' }) : '2.1.0' });
-  const request = { agent: 'claude', cwd, prompt: 'Inspect', jobId: 'job-1', permissions: { write: true },
+  const request = { agent: 'claude', cwd, prompt: 'Inspect', jobId: 'job-1',
+    progressFile: path.join(cwd, 'job-1.events.jsonl'), permissions: { write: true },
     [INCLUDED_BILLING]: { claudeToken: TOKEN } };
-  return { cwd, probe, request, env: { HOME: cwd, PATH: cwd, CLAUDE_CONFIG_DIR: '/root/.claude',
-    XDG_CONFIG_HOME: '/root/.config', XDG_DATA_HOME: '/root/.local/share', CLAUDE_CODE_OAUTH_TOKEN: 'ambient-not-auth' } };
+  return { cwd, probe, request, env: { HOME: cwd, PATH: cwd, AGENT_DIR: '/root/.agent',
+    TR_SECRETS_BRAIN: '/root/.agent/skills/total-recall', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/0/bus',
+    CLAUDE_CONFIG_DIR: '/root/.claude', XDG_CONFIG_HOME: '/root/.config', XDG_DATA_HOME: '/root/.local/share',
+    CLAUDE_CODE_OAUTH_TOKEN: 'ambient-not-auth' } };
 }
 
 test('Claude as root on Linux with no configured user fails before launch', async t => {
@@ -452,7 +455,9 @@ test('Claude as root runs as the configured user with grants and the Auth token'
   assert.equal(launch.env.HOME, '/home/agent');
   assert.equal(launch.env.USER, 'agent');
   assert.equal(launch.env.LOGNAME, 'agent');
-  for (const key of ['CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME']) assert.equal(launch.env[key], undefined);
+  for (const key of ['AGENT_DIR', 'TR_SECRETS_BRAIN', 'DBUS_SESSION_BUS_ADDRESS', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME']) {
+    assert.equal(launch.env[key], undefined, `${key} must not leak into non-root launch env`);
+  }
   assert.equal(launch.env.CLAUDE_CODE_OAUTH_TOKEN, TOKEN);
   assert.equal(launch.env.GIT_CONFIG_COUNT, '1');
   assert.equal(launch.env.GIT_CONFIG_KEY_0, 'safe.directory');

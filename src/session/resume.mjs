@@ -9,7 +9,7 @@ import { StringDecoder } from 'node:string_decoder';
 // Match the one-shot adapters in worker.mjs. Callers can supply their prepared
 // args (model, permissions and provider settings), without the prompt operand.
 const COMMANDS = {
-  agy: ['--mode', 'auto', '--sandbox', '--output-format', 'stream-json', '-p'],
+  agy: ['--dangerously-skip-permissions', '--disable-slash-commands', '--output-format', 'stream-json', '-p'],
   cursor: ['--print', '--output-format', 'json'],
   dsh: ['--profile', 'headless', '--json', '-'],
   grok: ['--output-format', 'json', '-p'],
@@ -76,10 +76,10 @@ export function createResumeDriver({ harness, binary, args = [], cwd, env, job,
     ? job.pendingMessages.filter(item => typeof item?.text === 'string').map(item => ({ ...item })) : [];
   let sessionId = options.sessionId || null, active = null, settled = false, closed = false, closeRequested = false;
   let started = false, directory, totalUsage = emptyUsage(), totalTurns = 0, limitError;
-  let resolveDone, controls = Promise.resolve(), lastResponse;
+  let resolveDone, controls = Promise.resolve(), lastResponse, activeResultSchema = options.resultSchema;
   let done = new Promise(resolve => { resolveDone = resolve; });
   const capabilities = { reply: 'unsupported', interrupt: 'metaharness', answer: 'unsupported',
-    fork: 'unsupported', goal: 'unsupported', limits: 'metaharness', schema: 'unsupported', review: 'unsupported' };
+    fork: 'unsupported', goal: 'unsupported', limits: 'metaharness', schema: agyPrint ? 'native' : 'unsupported', review: 'unsupported' };
   const emit = event => { try { onEvent(event); } catch { /* A view cannot stop a job. */ } };
   const refresh = () => {
     const resume = knownResume && Boolean(sessionId);
@@ -161,8 +161,10 @@ export function createResumeDriver({ harness, binary, args = [], cwd, env, job,
     if (!value || typeof value !== 'object') return;
     if (Array.isArray(value)) { for (const item of value) frame(run, item); return; }
     run.frames.push(value);
-    const agentMeta = value.result?.meta?.agentMeta || value.meta?.agentMeta || value.payload?.meta?.agentMeta;
+    const resultObj = value.result && typeof value.result === 'object' && !Array.isArray(value.result) ? value.result : null;
+    const agentMeta = resultObj?.meta?.agentMeta || value.meta?.agentMeta || value.payload?.meta?.agentMeta;
     setSession(value.session_id || value.sessionId || value.conversation_id || value.conversationId ||
+      resultObj?.conversation_id || resultObj?.conversationId ||
       (value.type === 'session' ? value.id : null) || agentMeta?.sessionId);
     const type = value.type;
     const event = value.event;
@@ -177,19 +179,33 @@ export function createResumeDriver({ harness, binary, args = [], cwd, env, job,
     if (stepUpdate) {
       setSession(stepUpdate.conversation_id || stepUpdate.conversationId);
       const stepType = stepUpdate.step_type || stepUpdate.stepType || '';
+      const toolName = ['tool', 'tool_call'].includes(stepType) ? (stepUpdate.tool_name || stepUpdate.tool_info?.name) : null;
+      const stepLabel = toolName || stepUpdate.tool_name || stepType;
+      const stepFailed = ['ERROR', 'FAILED'].includes(stepUpdate.state) || Boolean(stepUpdate.error || stepUpdate.tool_info?.error);
       if (stepType && !['user_input', 'agent_response'].includes(stepType)) {
-        if (stepUpdate.state === 'ACTIVE') emit({ kind: 'step-start', text: stepUpdate.tool_name || stepType });
-        else if (stepUpdate.state === 'DONE') {
+        if (stepUpdate.state === 'ACTIVE') emit({ kind: 'step-start', text: stepLabel });
+        else if (stepUpdate.state === 'DONE' && !stepFailed) {
           // A subsequent successful tool step proves the session recovered from any earlier step error.
           if (agyPrint) run.lastStepError = null;
-          emit({ kind: 'step-end', text: stepUpdate.tool_name || stepType });
+          const toolOut = stepUpdate.tool_info?.output ?? stepUpdate.output;
+          emit({
+            kind: 'step-end',
+            text: stepLabel,
+            ...(toolName ? {
+              toolName,
+              isError: false,
+              ...(typeof toolOut === 'string' ? { output: toolOut.slice(0, 8192) } : {}),
+            } : {}),
+          });
         }
       }
       if (typeof stepUpdate.text_delta === 'string' && stepUpdate.text_delta) {
         emit({ kind: 'message', text: stepUpdate.text_delta });
       }
-      if (stepUpdate.state === 'ERROR' || stepUpdate.error) {
-        const stepMsg = String(errorText(stepUpdate.error) || stepUpdate.message || 'Agent step failed');
+      if (stepFailed) {
+        const stepMsg = String(errorText(stepUpdate.error) || errorText(stepUpdate.tool_info?.error) || stepUpdate.message || 'Agent step failed');
+        if (toolName) emit({ kind: 'step-end', text: stepLabel, toolName, isError: true, output: stepMsg.slice(0, 8192) });
+        else if (stepType && !['user_input', 'agent_response'].includes(stepType)) emit({ kind: 'step-end', text: stepLabel, isError: true });
         // Intermediate tool-step errors in agy (e.g., a failing test before the agent fixes it)
         // are recoverable; only treat them as fatal if the session itself fails or yields no response.
         if (agyPrint && stepType && !['agent_response', 'turn'].includes(stepType)) {
@@ -206,9 +222,11 @@ export function createResumeDriver({ harness, binary, args = [], cwd, env, job,
     if (!agyPrint && type === 'turn_end') { run.turns += 1; emit({ kind: 'step-end', text: 'Turn finished' }); }
     if (dshPhase === 'turn_end') { run.turns += 1; emit({ kind: 'step-end', text: 'Turn finished' }); }
     if (!agyPrint && typeof value.num_turns === 'number') run.turns = Math.max(run.turns, value.num_turns);
-    const error = errorText(value.error) || (value.is_error ? value.result : null);
-    if (error || type === 'error' || event === 'error') { run.error = String(error || value.message || 'Agent failed'); emit({ kind: 'error', text: run.error }); }
+    const error = errorText(value.error) || errorText(resultObj?.error) ||
+      (value.is_error ? (typeof value.result === 'string' ? value.result : errorText(resultObj?.error) || resultObj?.response) : null);
+    if (error || type === 'error' || event === 'error') { run.error = String(error || resultObj?.message || value.message || 'Agent failed'); emit({ kind: 'error', text: run.error }); }
     if (value.structured_output !== undefined) run.structured = value.structured_output;
+    else if (resultObj?.structured_output !== undefined) run.structured = resultObj.structured_output;
 
     // Pi usage is cumulative within a message; agent_end repeats completed
     // messages. Do not add both the updates and the final snapshot.
@@ -235,11 +253,15 @@ export function createResumeDriver({ harness, binary, args = [], cwd, env, job,
         usage = run.stepUsage;
       }
     } else if (stepUpdate?.usage) {
-      usage = usageOf(stepUpdate.usage);
-      usage.costUsd = number(stepUpdate.usage.cost_usd, stepUpdate.usage.costUsd, usage.costUsd);
-    } else if (value.usage || value.tokens || value.total_cost_usd !== undefined || agentMeta?.usage || value.result?.usage) {
-      usage = usageOf(value.usage || value.tokens || agentMeta?.usage || value.result?.usage);
-      usage.costUsd = number(value.total_cost_usd, value.costUsd, usage.costUsd);
+      const stepUsage = usageOf(stepUpdate.usage);
+      stepUsage.costUsd = number(stepUpdate.usage.cost_usd, stepUpdate.usage.costUsd, stepUsage.costUsd);
+      const stepKey = stepUpdate.step_index ?? stepUpdate.stepIndex ?? Symbol('step');
+      run.stepUsageByIndex.set(stepKey, stepUsage);
+      run.stepUsage = [...run.stepUsageByIndex.values()].reduce((sum, u) => sumUsage(sum, u), emptyUsage());
+      usage = run.stepUsage;
+    } else if (value.usage || value.tokens || value.total_cost_usd !== undefined || agentMeta?.usage || resultObj?.usage) {
+      usage = usageOf(value.usage || value.tokens || agentMeta?.usage || resultObj?.usage);
+      usage.costUsd = number(value.total_cost_usd, resultObj?.total_cost_usd, value.costUsd, resultObj?.costUsd, usage.costUsd);
     }
     if (usage && Object.values(usage).some(n => n !== null)) {
       run.usage = { ...run.usage, ...Object.fromEntries(Object.entries(usage).filter(([, n]) => n !== null)) };
@@ -254,11 +276,17 @@ export function createResumeDriver({ harness, binary, args = [], cwd, env, job,
     emit({ kind: 'ack', text: 'Queued for the next attempt; this harness cannot resume this session.', command, ...ack });
     return ack;
   };
-  const launch = async (text, { resume = false, fork = false } = {}) => {
+  const launch = async (text, { resume = false, fork = false, resultSchema } = {}) => {
     checkOpen();
     if (checkLimits({ launching: true })) return;
     directory ||= fs.mkdtempSync(path.join(os.tmpdir(), 'metaharness-resume-'));
     let argv = [...baseArgs], extra = [];
+    if (agyPrint) {
+      argv = argv.filter((arg, i, all) => arg !== '--json-schema' && !arg.startsWith('--json-schema=') && all[i - 1] !== '--json-schema');
+      if (resultSchema && typeof resultSchema === 'object' && !Array.isArray(resultSchema)) {
+        extra.push('--json-schema', JSON.stringify(resultSchema));
+      }
+    }
     if (resume) {
       // Remove an earlier selector before setting the exact saved session.
       const selectors = new Set(['--conversation', '--resume', '--session', '--session-id', '--id']);
@@ -297,11 +325,12 @@ export function createResumeDriver({ harness, binary, args = [], cwd, env, job,
       fs.writeFileSync(file, prompt, { mode: 0o600 }); argv.push('--prompt-file', file);
     } else if (inputMode !== 'stdin') argv.push(...(promptOption ? [promptOption] : []), prompt);
     let child;
-    try { child = spawnFn(binary, argv, { cwd, env, shell: false, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] }); }
+    const spawnEnv = agyPrint ? { ...(env || process.env), AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } : env;
+    try { child = spawnFn(binary, argv, { cwd, env: spawnEnv, shell: false, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (error) { finish({ ok: false, error: error.message, failureKind: 'process' }); throw error; }
     let resolveExit, resolveSession;
     const run = { child, awaitingHeader: ['pi', 'hermes'].includes(id), frames: [], stdout: '', stderr: '', buffer: '', bytes: 0, turns: 0,
-      usage: emptyUsage(), messageUsage: emptyUsage(), partialUsage: emptyUsage(), stepUsage: emptyUsage(),
+      usage: emptyUsage(), messageUsage: emptyUsage(), partialUsage: emptyUsage(), stepUsage: emptyUsage(), stepUsageByIndex: new Map(),
       exit: new Promise(resolve => { resolveExit = resolve; }),
       session: new Promise(resolve => { resolveSession = resolve; }), sessionReady: value => resolveSession(value) };
     active = run;
@@ -337,14 +366,21 @@ export function createResumeDriver({ harness, binary, args = [], cwd, env, job,
       const openHandsMessage = openHands ? frames.findLast(event => event.kind === 'MessageEvent' &&
         event.source === 'agent' && event.llm_message?.role === 'assistant') : null;
       if (openHands) setSession(run.stdout.match(/^Conversation ID: ([\da-f]{32})\s*$/im)?.[1]);
-      const agentError = run.error || (last?.exit_code ? `Agent exited ${last.exit_code}` : null) ||
-        (['FAILED', 'ERROR', 'CANCELED', 'WAITING'].includes(last?.status) ? last.status : null) ||
+      const terminalFrame = frames.findLast(event => event.event === 'result' || event.type === 'result') || last;
+      const lastResultObj = terminalFrame?.result && typeof terminalFrame.result === 'object' && !Array.isArray(terminalFrame.result) ? terminalFrame.result : null;
+      const terminalStatus = terminalFrame?.status ?? lastResultObj?.status;
+      const agentError = run.error || errorText(lastResultObj?.error) || (terminalFrame?.exit_code ? `Agent exited ${terminalFrame.exit_code}` : null) ||
+        (['FAILED', 'ERROR', 'CANCELED', 'WAITING', 'INTERRUPTED', 'INVALID'].includes(terminalStatus) ? (errorText(lastResultObj?.error) || lastResultObj?.response || terminalFrame?.response || terminalStatus) : null) ||
         (last?.messages?.some(m => ['error', 'aborted'].includes(m.stopReason)) ? 'Agent turn failed' : null) ||
         (clineResult && clineResult.finishReason !== 'completed' ? `Cline run ended: ${clineResult.finishReason || 'unknown'}` : null);
-      let response = last?.result ?? last?.response ?? last?.text;
+      let response = (typeof terminalFrame?.result === 'string' ? terminalFrame.result : null) ?? lastResultObj?.response ?? lastResultObj?.text ?? terminalFrame?.response ?? terminalFrame?.text ?? last?.response ?? last?.text;
       if (agyPrint && (typeof response !== 'string' || !response.trim())) {
-        const resultFrame = frames.findLast(f => (f.type === 'result' || f.event === 'result') &&
-          typeof (f.result ?? f.response ?? f.text ?? f.result?.response ?? f.result?.text) === 'string');
+        const extractResultText = f => {
+          const r = f?.result && typeof f.result === 'object' && !Array.isArray(f.result) ? f.result : null;
+          const candidate = (typeof f?.result === 'string' ? f.result : null) ?? r?.response ?? r?.text ?? f?.response ?? f?.text;
+          return typeof candidate === 'string' && candidate.trim() ? candidate : null;
+        };
+        const resultFrame = frames.findLast(f => (f.type === 'result' || f.event === 'result') && extractResultText(f) !== null);
         const textFrames = frames.filter(f => f.type === 'text' && typeof f.text === 'string').map(f => f.text);
         const stepDeltas = frames
           .filter(f => f.event === 'step_update' && f.step_update?.step_type === 'agent_response')
@@ -352,9 +388,12 @@ export function createResumeDriver({ harness, binary, args = [], cwd, env, job,
           .filter(text => typeof text === 'string' && text.length > 0);
         const msgFrames = frames.filter(f => (f.type === 'assistant' || f.type === 'message' || f.type === 'message_end') &&
           (typeof f.text === 'string' || f.message?.role === 'assistant')).map(f => typeof f.text === 'string' ? f.text : textOf(f.message?.content)).filter(Boolean);
-        response = resultFrame ? (resultFrame.result?.response ?? resultFrame.result?.text ?? resultFrame.result ?? resultFrame.response ?? resultFrame.text)
+        response = resultFrame ? extractResultText(resultFrame)
           : stepDeltas.length ? stepDeltas.join('')
           : textFrames.length ? textFrames.join('') : msgFrames.length ? msgFrames.join('\n') : response;
+      }
+      if ((typeof response !== 'string' || !response.trim()) && run.structured !== undefined && run.structured !== null) {
+        response = JSON.stringify(run.structured);
       }
       if (id === 'cline' && !harness?.custom) response = clineResult?.text;
       // The installed OpenHands CLI mixes SDK events with display text. It writes
@@ -398,7 +437,7 @@ export function createResumeDriver({ harness, binary, args = [], cwd, env, job,
       finish({ ok: false, error: 'The harness did not report a resumable session ID.', failureKind: 'process' });
       return ack;
     }
-    await launch(text, { resume: true });
+    await launch(text, { resume: true, resultSchema: activeResultSchema });
     const ack = { ack: true, via: 'metaharness' };
     emit({ kind: 'ack', text: 'Resumed with the message.', command, ...ack });
     return ack;
@@ -412,7 +451,8 @@ export function createResumeDriver({ harness, binary, args = [], cwd, env, job,
       started = true;
       if (options.sessionId && !knownResume) throw new Error('Resume is unsupported for this harness.');
       if (options.forkSession && (!canFork || options.atTurn !== undefined)) throw new Error('Fork is unsupported for this harness or turn.');
-      await launch(brief, { resume: Boolean(options.sessionId && knownResume), fork: options.forkSession === true });
+      activeResultSchema = options.resultSchema;
+      await launch(brief, { resume: Boolean(options.sessionId && knownResume), fork: options.forkSession === true, resultSchema: activeResultSchema });
     }),
     send: text => deliver(text, 'send'),
     answer: (requestId, value) => deliver(typeof value === 'string' ? value : JSON.stringify(value), 'answer', requestId),
@@ -442,12 +482,16 @@ export function createResumeDriver({ harness, binary, args = [], cwd, env, job,
       });
     },
     get done() { return done; },
-    next: async text => {
+    next: async (text, turnOptions = {}) => {
       await serialize(async () => {
       if (!settled || closed || closeRequested) throw new Error('The session is not ready for another turn.');
       settled = false;
       done = new Promise(resolve => { resolveDone = resolve; });
-      await launch(knownResume && sessionId ? text : `Previous result:\n${lastResponse}\n\n${text}`, { resume: Boolean(knownResume && sessionId) });
+      activeResultSchema = turnOptions?.resultSchema;
+      await launch(knownResume && sessionId ? text : `Previous result:\n${lastResponse}\n\n${text}`, {
+        resume: Boolean(knownResume && sessionId),
+        resultSchema: activeResultSchema,
+      });
       });
       return done;
     },

@@ -16,7 +16,7 @@ const describe = (id, extra = {}) => {
 export function exclusionReason(agent, wall, credentialBlock, { allowUnknownAuth = false } = {}) {
   if (!agent.installed) return 'not installed';
   if (!agent.versionVerified) return 'did not report a version';
-  if (agent.authenticated === false) return 'not signed in';
+  if (agent.authenticated === false) return agent.authReason === 'keyring_locked' ? 'OS keyring/Keychain is locked (headless SSH session)' : 'not signed in';
   if (agent.authenticated !== true && !allowUnknownAuth) return 'authentication is unverified; explicit --allow-unknown-auth is required';
   if (agent.blockedBy === 'no-chat-model') return 'no chat model installed';
   if (wall) return `out of quota until ${wall.until}`;
@@ -61,10 +61,10 @@ export async function resolvePool({ availableHarnesses, probeHarnesses, inspect 
   }
   for (const installed of agents) {
     if (disabledSet.has(installed.id)) continue;
-    // Antigravity has no sign-in probe: the operator's plan binding is its evidence, and a signed-out CLI fails the run.
+    // Only fill unprobed agy auth from the operator's plan binding; never overwrite a real probe failure (authenticated === false).
     const openRouterBound = policy.enabled && allowedOpenRouterBinding(installed.id, policy.openRouter?.[installed.id]);
     const agent = policy.enabled && installed.id === 'claude' && !claudePlan ? { ...installed, authenticated: claudeToken || claudeProofCurrent(policy) }
-      : policy.enabled && installed.id === 'agy' && policy.agy ? { ...installed, authenticated: true }
+      : policy.enabled && installed.id === 'agy' && policy.agy && installed.authenticated !== false ? { ...installed, authenticated: true }
       : openRouterBound ? { ...installed, authenticated: true } : installed;
     const unbound = policy.enabled && agent.id === 'agy' && !policy.agy;
     const policyBlocked = policy.enabled && (unbound || (!INCLUDED_AGENTS.includes(agent.id) && !openRouterBound) || (Array.isArray(availableHarnesses) && !availableHarnesses.includes(agent.id)));

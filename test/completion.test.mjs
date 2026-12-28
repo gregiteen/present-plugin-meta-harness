@@ -15,9 +15,9 @@ import { parseArguments, run } from '../cli.mjs';
 for (const operation of ['orchestrate', 'coordinate', 'route']) test(`${operation} returns the terminal failure to the calling background command`, async () => {
   const cli = new URL('../cli.mjs', import.meta.url).href;
   const guard = new URL('../src/submission-guard.mjs', import.meta.url).href;
-  // Route and coordinate are internal operations. Exercise their terminal error from a real owning scope,
+  // Route, coordinate, and orchestrate are internal/PM-gated operations. Exercise their terminal error from a real owning scope,
   // rather than relying on an unauthorized call creating a managed job record.
-  const script = `import { run } from ${JSON.stringify(cli)}; import { runInOrchestratorContext } from ${JSON.stringify(guard)}; const args = ['node', 'total-recall', 'meta-harness', ${JSON.stringify(operation)}, '--execute', '--json']; await (${JSON.stringify(operation)} === 'orchestrate' ? run(args) : runInOrchestratorContext(() => run(args)));`;
+  const script = `import { run } from ${JSON.stringify(cli)}; import { runInOrchestratorContext, runInProjectManagerContext } from ${JSON.stringify(guard)}; const args = ['node', 'total-recall', 'meta-harness', ${JSON.stringify(operation)}, '--execute', '--json']; await (${JSON.stringify(operation)} === 'orchestrate' ? runInProjectManagerContext(() => run(args)) : runInOrchestratorContext(() => run(args)));`;
   // This is an owner CLI process. Keep its isolated host and store from test/isolate.mjs.
   const completed = await runProcess(process.execPath, ['--input-type=module', '-e', script], { env: process.env });
   assert.equal(completed.exitCode, 1, completed.stderr);

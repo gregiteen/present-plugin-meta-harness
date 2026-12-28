@@ -168,7 +168,7 @@ test('a direct background dispatch is refused before it records a job log', asyn
   assert.equal(execution.exitCode, 1, execution.stderr);
   const outcome = JSON.parse(execution.stdout);
   assert.equal(outcome.failureKind, 'submission-bypass');
-  assert.match(outcome.error, /orchestrate/);
+  assert.match(outcome.error, /project-manager run/);
   // No job host, log or PID file may be created for a refused submission.
   assert.equal(outcome.log, undefined);
   assert.equal(outcome.pid, undefined);

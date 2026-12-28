@@ -36,7 +36,7 @@ import { sessionOptions } from './src/session/run.mjs';
 import { placementOptions, workspaceProjectId } from './src/fleet-placement.mjs';
 import { continueJob } from './src/session-jobs.mjs';
 import { manualOrchestrationRefusal } from './src/configuration.mjs';
-import { ORCHESTRATOR_ISSUED_FLAG, SUBMISSION, requireOrchestratorSubmission, runInOrchestratorContext, submissionDetail, submissionProvenance } from './src/submission-guard.mjs';
+import { ORCHESTRATOR_ISSUED_FLAG, SUBMISSION, requireOrchestratorSubmission, runInOrchestratorContext, stripProjectManagerHandoff, submissionDetail, submissionProvenance } from './src/submission-guard.mjs';
 
 import { chatTarget, setChatDefault } from './src/chat.mjs';
 
@@ -123,26 +123,26 @@ function taskMode(args) {
 
 // The direct worker-management arms the standing orchestrator-only rule names. `orchestrate` is the
 // sanctioned submission command and is never refused; `review` of a diff is an explicit operator control.
-const DIRECT_SUBMISSION_OPERATIONS = new Set(['dispatch', 'resume', 'fork', 'usage-retry']);
+const DIRECT_SUBMISSION_OPERATIONS = new Set(['orchestrate', 'dispatch', 'resume', 'fork', 'usage-retry']);
 const EXECUTE_SUBMISSION_OPERATIONS = new Set(['route', 'coordinate']);
 
 /**
  * The shared refusal for a direct submission, or null when this invocation is authorized. Every gated arm
  * calls this before any launch, job log or agent turn.
  */
-export function directSubmissionRefusal(operation, args, env = process.env) {
+export function directSubmissionRefusal(operation, args, env = process.env, { consumeHandoff = false } = {}) {
   const direct = DIRECT_SUBMISSION_OPERATIONS.has(operation) ||
     (EXECUTE_SUBMISSION_OPERATIONS.has(operation) && flagOn(args, '--execute'));
   if (!direct) return null;
   const suffix = EXECUTE_SUBMISSION_OPERATIONS.has(operation) ? ' --execute' : operation === 'dispatch' ? ' --stdin' : '';
-  const verdict = requireOrchestratorSubmission({ operation, args, env,
+  const verdict = requireOrchestratorSubmission({ operation, args, env, consumeHandoff,
     surface: `\`total-recall meta-harness ${operation}${suffix}\`` });
   // The guard answers `true` for an admitted call; this helper answers `null` so callers launch normally.
   return verdict === true ? null : verdict;
 }
 
 export function replayArguments(args, workspace) {
-  const saved = [...args];
+  const saved = stripProjectManagerHandoff(args);
   const cwdIndex = saved.indexOf('--cwd');
   if (cwdIndex >= 0) saved[cwdIndex + 1] = workspace;
   else saved.push('--cwd', workspace);
@@ -379,9 +379,10 @@ async function detachRun(argv) {
   const keyIndex = argv.indexOf('--background-key');
   const key = keyIndex < 0 ? undefined : argv[keyIndex + 1];
   if (keyIndex >= 0 && (!key || !argv.includes('--background'))) throw new Error('Supply --background-key only for a detached job.');
-  const command = keyIndex < 0 ? argv : argv.filter((_value, index) => index !== keyIndex && index !== keyIndex + 1);
+  const rawCommand = keyIndex < 0 ? argv : argv.filter((_value, index) => index !== keyIndex && index !== keyIndex + 1);
+  const provenance = submissionProvenance({ args: rawCommand, env: process.env, operation: rawCommand[3], consumeHandoff: true });
+  const command = stripProjectManagerHandoff(rawCommand);
   const args = [...withoutFlag(command, '--background'), ...(command.includes('--execute') && !command.includes('--wait') ? ['--wait'] : [])];
-  const provenance = submissionProvenance({ args: command, env: process.env });
   const child = new URL('./src/detached-admission.mjs', import.meta.url).href;
   return runInOrchestratorContext(() => launchDetachedJob(id => ['--input-type=module', '-e',
     `Promise.all([import(${JSON.stringify(entry)}),import(${JSON.stringify(child)})]).then(([m,a])=>a.runDetachedCommand(${JSON.stringify(args)},${JSON.stringify(id)},undefined,m.run)).catch(e=>{console.error(e.message);process.exitCode=1})`],
@@ -897,6 +898,9 @@ async function runOperation(argv, { background = false, preparedDispatch, origin
     if (!result.ok) process.exitCode = 1;
   }
   else if (operation === 'orchestrate') {
+    const bypass = directSubmissionRefusal(operation, args, process.env, { consumeHandoff: true });
+    if (bypass) { result = bypass; process.exitCode = 1; }
+    else {
     const task = positional.join(' ');
     if (!task) throw new Error('orchestrate requires a task description');
     const options = {
@@ -908,6 +912,7 @@ async function runOperation(argv, { background = false, preparedDispatch, origin
     const { orchestrateGoal } = await import('./src/orchestrator.mjs');
     result = await orchestrateGoal(task, { ...options, ...(placement ? { placement } : {}) });
     if (!result.ok) process.exitCode = result.held ? 75 : 1;
+    }
   }
   else if (operation === 'threads') {
     const sub = args[1] || 'list';

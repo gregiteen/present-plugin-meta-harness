@@ -72,3 +72,11 @@ export function classifyNativeFailure(event, now = new Date()) {
   const resetText = [event.message, error?.message, ...labels].filter(value => typeof value === 'string').join(' ');
   return { failureKind: 'quota', resetsAt: explicitReset ? new Date(explicitReset).toISOString() : parseResetTime(resetText, now) };
 }
+
+export function redactToolText(value) {
+  return String(value ?? '')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[redacted private key]')
+    .replace(/\bBearer[ \t]+[\w.~+/=-]{8,}/gi, 'Bearer [redacted]')
+    .replace(/\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AIza)[\w-]{12,}\b/g, '[redacted]')
+    .replace(/((?:api[_-]?key|password|secret|token)["']?\s*[:=]\s*)[^\r\n]+/gi, '$1[redacted]');
+}

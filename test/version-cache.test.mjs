@@ -48,19 +48,19 @@ test('probeInstalledVersion negative-caches version probe failures with bounded 
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const bin = path.join(tmp, 'slow-cli');
   const counter = path.join(tmp, 'calls.txt');
-  fs.writeFileSync(bin, `#!/bin/sh\necho x >> "${counter}"\nsleep 2\n`, { mode: 0o755 });
+  fs.writeFileSync(bin, `#!/bin/sh\necho x >> "${counter}"\nsleep 10\n`, { mode: 0o755 });
   const env = { ...process.env, TR_SECRETS_BRAIN: path.join(tmp, 'brain') };
   let clock = 1_700_000_000_000;
   const now = () => clock;
 
-  const first = await probeInstalledVersion('slow-cache-test', bin, { env, timeoutMs: 150, now });
+  const first = await probeInstalledVersion('slow-cache-test', bin, { env, timeoutMs: 1500, now });
   assert.equal(first.version, null);
   assert.equal(first.failure, 'timeout');
   assert.equal(fs.readFileSync(counter, 'utf8').trim().split('\n').length, 1);
 
   // Within TTL, returns cached failure immediately without spawning binary
   clock += 1000;
-  const second = await probeInstalledVersion('slow-cache-test', bin, { env, timeoutMs: 150, now });
+  const second = await probeInstalledVersion('slow-cache-test', bin, { env, timeoutMs: 1500, now });
   assert.equal(second.version, null);
   assert.equal(second.failure, 'timeout');
   assert.equal(second.cached, true);
@@ -68,7 +68,7 @@ test('probeInstalledVersion negative-caches version probe failures with bounded 
 
   // After TTL expires, re-probes
   clock += HARNESS_VERSION_FAILURE_TTL_MS + 1000;
-  const third = await probeInstalledVersion('slow-cache-test', bin, { env, timeoutMs: 150, now });
+  const third = await probeInstalledVersion('slow-cache-test', bin, { env, timeoutMs: 1500, now });
   assert.equal(third.failure, 'timeout');
   assert.equal(third.cached, undefined);
   assert.equal(fs.readFileSync(counter, 'utf8').trim().split('\n').length, 2);

@@ -16,7 +16,9 @@ delete process.env.TR_METAHARNESS_JOB;
 // Deadline tests supply the host budget they intend to exercise.
 delete process.env.TR_PLUGIN_TIMEOUT_MS;
 // Isolated checkouts do not have the sibling Total Recall source tree. Use the declared test host.
-process.env.TR_PACKAGE_ROOT ||= fileURLToPath(new URL('../node_modules/total-recall-brain/', import.meta.url));
+const pkgPath = fileURLToPath(new URL('../node_modules/total-recall-brain/', import.meta.url));
+try { process.env.TR_PACKAGE_ROOT ||= fs.realpathSync(pkgPath); }
+catch { process.env.TR_PACKAGE_ROOT ||= pkgPath; }
 process.env.CODEX_HOME = path.join(root, '.codex');
 process.env.TR_META_HARNESS_TEST_MODE = '1';
 process.env.TR_META_HARNESS_ALERT_TEST_SINK ||= path.join(root, 'alerts.jsonl');

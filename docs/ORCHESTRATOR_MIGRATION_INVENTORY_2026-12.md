@@ -83,7 +83,7 @@ which now advertises a planning read as the submission path. Its owner must chan
   "producers": [
     {
       "id": "operator-alerts-responder",
-      "repo": "/Users/gregoryiteen/github/tr-plugin-operator-alerts",
+      "repo": "<workspace>/tr-plugin-operator-alerts",
       "file": "responder-run.mjs",
       "line": 168,
       "call_site": "harness(['dispatch', '--stdin', '--background'], JSON.stringify(dispatchRequest(...)))",
@@ -96,7 +96,7 @@ which now advertises a planning read as the submission path. Its owner must chan
     },
     {
       "id": "core-lesson-fix",
-      "repo": "/Users/gregoryiteen/github/total-recall",
+      "repo": "<workspace>/total-recall",
       "file": "src/core/task-executors.mjs",
       "line": 465,
       "call_site": "spawn(process.execPath, [bin, 'meta-harness', 'dispatch', '--stdin', '--background', '--json'], { env: process.env })",
@@ -107,7 +107,7 @@ which now advertises a planning read as the submission path. Its owner must chan
     },
     {
       "id": "release-publish-core-lesson-fix-mirror",
-      "repo": "/Users/gregoryiteen/github/total-recall-release-publish",
+      "repo": "<workspace>/total-recall-release-publish",
       "file": "src/core/task-executors.mjs",
       "line": 440,
       "call_site": "spawn(process.execPath, [bin, 'meta-harness', 'dispatch', '--stdin', '--background', '--json'], ...)",
@@ -118,7 +118,7 @@ which now advertises a planning read as the submission path. Its owner must chan
     },
     {
       "id": "code-quality-fleet-repair",
-      "repo": "/Users/gregoryiteen/github/tr-plugin-code-quality",
+      "repo": "<workspace>/tr-plugin-code-quality",
       "file": "core/fleet-repair.mjs",
       "line": 120,
       "call_site": "trJson(['meta-harness', 'dispatch', '--stdin', '--background', '--max-turns', '20', ...])",
@@ -129,7 +129,7 @@ which now advertises a planning read as the submission path. Its owner must chan
     },
     {
       "id": "google-accounts-job-mail",
-      "repo": "/Users/gregoryiteen/github/tr-plugin-google-accounts",
+      "repo": "<workspace>/tr-plugin-google-accounts",
       "file": "src/job-mail-decision.mjs",
       "line": 88,
       "call_site": "run([...(viaNode ? [binary] : []), 'meta-harness', 'dispatch', '--stdin', '--cwd', cwd, '--result-schema', schemaPath, '--json'])",
@@ -140,7 +140,7 @@ which now advertises a planning read as the submission path. Its owner must chan
     },
     {
       "id": "openwiki-wiki-jobs",
-      "repo": "/Users/gregoryiteen/github/tr-plugin-openwiki",
+      "repo": "<workspace>/tr-plugin-openwiki",
       "file": "src/jobs.mjs",
       "line": 88,
       "call_site": "run(['meta-harness', 'route', prompt, '--execute', '--background', '--cwd', project.root, '--timeout-ms', String(timeoutMs), ...])",
@@ -151,7 +151,7 @@ which now advertises a planning read as the submission path. Its owner must chan
     },
     {
       "id": "skill-manager-gap-fix",
-      "repo": "/Users/gregoryiteen/github/tr-plugin-skill-manager",
+      "repo": "<workspace>/tr-plugin-skill-manager",
       "file": "cli.mjs",
       "line": 343,
       "call_site": "run(process.execPath, [bin, 'meta-harness', 'dispatch', '--stdin', '--json'], ...)",
@@ -162,7 +162,7 @@ which now advertises a planning read as the submission path. Its owner must chan
     },
     {
       "id": "portfolio-site-publisher",
-      "repo": "/Users/gregoryiteen/github/portfolio-site",
+      "repo": "<workspace>/portfolio-site",
       "file": "scripts/publisher/models.mjs",
       "line": 30,
       "call_site": "spawn(binary, ['meta-harness', 'dispatch', '--stdin', '--max-turns', String(maxTurns), '--model', model, ...])",
@@ -173,7 +173,7 @@ which now advertises a planning read as the submission path. Its owner must chan
     },
     {
       "id": "scaffold-openwiki-mirror",
-      "repo": "/Users/gregoryiteen/github/total-recall",
+      "repo": "<workspace>/total-recall",
       "file": "scaffold/.agent/skills/total-recall/plugins/openwiki/src/jobs.mjs",
       "line": 88,
       "call_site": "run(['meta-harness', 'route', prompt, '--execute', '--background', ...])",
@@ -184,7 +184,7 @@ which now advertises a planning read as the submission path. Its owner must chan
     },
     {
       "id": "scaffold-code-quality-mirror",
-      "repo": "/Users/gregoryiteen/github/total-recall",
+      "repo": "<workspace>/total-recall",
       "file": "scaffold/.agent/skills/total-recall/plugins/code-quality/core/fleet-repair.mjs",
       "line": 120,
       "call_site": "trJson(['meta-harness', 'dispatch', '--stdin', '--background', '--max-turns', '20', ...])",
@@ -197,7 +197,7 @@ which now advertises a planning read as the submission path. Its owner must chan
   "already_compliant": [
     {
       "id": "project-manager-entry",
-      "repo": "/Users/gregoryiteen/github/tr-plugin-project-manager",
+      "repo": "<workspace>/tr-plugin-project-manager",
       "file": "metaharness.mjs",
       "line": 71,
       "evidence": "Throws 'Project Manager does not run meta-harness <subcommand>; the orchestrator owns dispatch.' and loads the plugin's background-dispatch module for tracking only.",
@@ -205,7 +205,7 @@ which now advertises a planning read as the submission path. Its owner must chan
     },
     {
       "id": "tr-plugin-meta-harness-internal",
-      "repo": "/Users/gregoryiteen/github/tr-plugin-meta-harness",
+      "repo": "<workspace>/tr-plugin-meta-harness",
       "file": "src/submission-guard.mjs",
       "line": 1,
       "evidence": "The orchestrator context, cascade, coordinator, review, session-jobs, usage-queue replay, executor, process-manager, compat-harness and reasoning paths all hold the in-process marker.",
@@ -215,7 +215,7 @@ which now advertises a planning read as the submission path. Its owner must chan
   "documentation_only": [
     {
       "id": "cloudroom-route-hint",
-      "repo": "/Users/gregoryiteen/github/tr-plugin-cloudroom",
+      "repo": "<workspace>/tr-plugin-cloudroom",
       "file": "cli.mjs",
       "line": 367,
       "text": "2. Run `total-recall meta-harness route \"<task>\" --json` and follow the route.",
@@ -224,7 +224,7 @@ which now advertises a planning read as the submission path. Its owner must chan
     },
     {
       "id": "image-generator-ui-string",
-      "repo": "/Users/gregoryiteen/github/tr-plugin-image-generator",
+      "repo": "<workspace>/tr-plugin-image-generator",
       "file": "test/home.test.mjs",
       "line": 21,
       "text": "'total-recall meta-harness dispatch'",

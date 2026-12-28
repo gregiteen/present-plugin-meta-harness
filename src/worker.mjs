@@ -8,8 +8,8 @@ import { randomUUID } from 'node:crypto';
 import { recordTestAlert } from './test-alerts.mjs';
 import { latestNativeCompletions, completionIdentity } from './execution-proof.mjs';
 import { brainDir, receiptsFile } from './paths.mjs';
-import { classifyFailure, parseResetTime } from './failure-classification.mjs';
-export { classifyFailure, parseResetTime } from './failure-classification.mjs';
+import { classifyFailure, parseResetTime, redactToolText } from './failure-classification.mjs';
+export { classifyFailure, parseResetTime, redactToolText } from './failure-classification.mjs';
 
 /** These adapters can be told not to write. Any other runs read-only work only inside a disposable checkout. */
 export const READ_ONLY_ADAPTERS = ['codex', 'claude'];
@@ -164,7 +164,9 @@ export function notReady(message) {
 export const ADAPTERS = [
   { id: 'claude', name: 'Claude Code', binary: 'claude', args: ['--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '-p'], input: 'stdin', auth: ['auth', 'status'], docs: 'https://code.claude.com/docs/en/headless' },
   { id: 'codex', name: 'Codex', binary: 'codex', args: ['exec', '--sandbox', 'workspace-write', '--json', '-'], input: 'stdin', auth: ['login', 'status'], docs: 'https://developers.openai.com/codex/noninteractive' },
-  { id: 'agy', name: 'Antigravity', binary: 'agy', args: ['--mode', 'auto', '--sandbox', '--output-format', 'stream-json', '-p'], input: 'argument', docs: 'https://antigravity.google/docs/cli/reference' },
+  // Static catalog entries carry conservative defaults (no permission-bypass flags); managed dispatches
+  // upgrade claude/codex/agy execution flags inside dispatchAgentInWorkspace() and createResumeDriver().
+  { id: 'agy', name: 'Antigravity', binary: 'agy', args: ['--mode', 'auto', '--sandbox', '--output-format', 'stream-json', '-p'], input: 'argument', auth: ['login', '--status'], docs: 'https://antigravity.google/docs/cli/reference' },
   { id: 'cursor', name: 'Cursor', binary: 'cursor-agent', args: ['--print', '--output-format', 'json'], input: 'argument', auth: ['status'], docs: 'https://docs.cursor.com/en/cli/reference/parameters' },
   { id: 'dsh', name: 'DSH', binary: 'dsh', args: ['--profile', 'headless', '--json', '-'], input: 'stdin', credentials: { OPENROUTER_API_KEY: ['OPENROUTER_API_KEY'] }, docs: 'https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/README.md' },
   { id: 'grok', name: 'Grok', binary: 'grok', args: ['--output-format', 'json', '-p'], input: 'argument', docs: 'https://docs.x.ai/build/cli/headless-scripting' },
@@ -327,7 +329,7 @@ export function agentEnvironment(source = process.env) {
   // Provider keys are never ambient. An adapter that needs one declares it under `credentials`.
   // DSH_HOME is deliberately not carried: a managed DSH dispatch must run against ~/.dsh, where the
   // approved OpenRouter binding and the headless profile live. Any other home is refused at admission.
-  const allowed = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'TERM', 'SYSTEMROOT', 'SystemRoot', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'HERMES_HOME', 'PI_CODING_AGENT_DIR'];
+  const allowed = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LC_ALL', 'TERM', 'SYSTEMROOT', 'SystemRoot', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'AGENT_DIR', 'TR_SECRETS_BRAIN', 'DBUS_SESSION_BUS_ADDRESS', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'HERMES_HOME', 'PI_CODING_AGENT_DIR'];
   return Object.fromEntries(allowed.filter(key => typeof source[key] === 'string').map(key => [key, source[key]]));
 }
 
@@ -442,6 +444,7 @@ export async function probeInstalledVersion(id, binary, {
     if (cached) return cached;
   }
   const versionEnv = harnessEnvironment(env);
+  if (id === 'agy') versionEnv.AGY_CLI_DISABLE_AUTO_UPDATE = 'true';
   if (id === 'muse') versionEnv.MUSE_NO_AUTO_UPDATE = '1';
   if (id === 'openhands') {
     versionEnv.OPENHANDS_SUPPRESS_BANNER = '1';
@@ -492,12 +495,21 @@ const TOOL_OUTPUT_LIMIT = 4096;
 
 function toolOutput(content) {
   const text = Array.isArray(content) ? content.filter(part => part?.type === 'text').map(part => part.text).join('\n') : typeof content === 'string' ? content : '';
-  const safe = text
-    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[redacted private key]')
-    .replace(/\bBearer[ \t]+[\w.~+/=-]{8,}/gi, 'Bearer [redacted]')
-    .replace(/\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AIza)[\w-]{12,}\b/g, '[redacted]')
-    .replace(/((?:api[_-]?key|password|secret|token)["']?\s*[:=]\s*)[^\r\n]+/gi, '$1[redacted]');
+  const safe = redactToolText(text);
   return safe.length > TOOL_OUTPUT_LIMIT ? safe.slice(0, TOOL_OUTPUT_LIMIT) + '\n[output truncated]' : safe;
+}
+
+function extractAgyToolStep(frame) {
+  const su = frame?.event === 'step_update' && frame.step_update && typeof frame.step_update === 'object' ? frame.step_update : null;
+  const stepType = su?.step_type || su?.stepType;
+  const toolName = su?.tool_name || su?.tool_info?.name;
+  if (!su || !['DONE', 'ERROR', 'FAILED'].includes(su.state) || !['tool', 'tool_call'].includes(stepType) || typeof toolName !== 'string') return null;
+  const rawErr = su.error || su.tool_info?.error;
+  const hasErr = Boolean(rawErr);
+  const errText = frameError({ error: rawErr }) || (hasErr ? String(typeof rawErr === 'object' ? JSON.stringify(rawErr) : rawErr) : null);
+  const failed = su.state !== 'DONE' || hasErr;
+  const rawOut = su.tool_info?.output || su.output || errText || '';
+  return { su, stepType, toolName, hasErr, errText, failed, rawOut };
 }
 
 function completedCodexTool(frame) {
@@ -549,6 +561,9 @@ function nativeToolResults(agent, frames) {
       results.push(toolResult(frame.toolName, frame.result?.content, frame.isError));
     } else if (agent === 'hermes' && frame.type === 'tool_result' && typeof frame.name === 'string' && typeof frame.is_error === 'boolean') {
       results.push(toolResult(frame.name, frame.output, frame.is_error));
+    } else if (agent === 'agy') {
+      const toolStep = extractAgyToolStep(frame);
+      if (toolStep) results.push(toolResult(toolStep.toolName, toolStep.rawOut, toolStep.failed));
     }
   }
   return results;
@@ -568,7 +583,7 @@ function toolEvidence(toolResults) {
     toolResults,
     toolExecutionVerified: toolResults.some(result => result.status !== 'blocked'),
     commandExecutionVerified: toolResults.some(result =>
-      ['shell', 'Bash', 'bash', 'exec', 'terminal'].includes(result.tool) && result.status === 'completed'),
+      ['shell', 'Bash', 'bash', 'exec', 'terminal', 'run_command'].includes(result.tool) && result.status === 'completed'),
   };
 }
 
@@ -657,9 +672,15 @@ export function runProcess(binary, args, { cwd, input = '', timeoutMs = 300000, 
   });
 }
 
-const frameReason = frame => frame.finished_reason || frame.status || frame.type || null;
+const FAILED_RESULT_STATUSES = ['FAILED', 'ERROR', 'CANCELED', 'WAITING', 'INTERRUPTED', 'INVALID'];
+const frameReason = frame => frame.finished_reason || frame.status || (frame.event === 'result' ? frame.result?.status : null) || frame.event || frame.type || null;
 function frameError(frame) {
-  const value = frame.error ?? (frame.is_error ? frame.result : undefined) ?? (frame.type === 'error' ? frame.message : undefined);
+  const resultObj = frame.event === 'result' && frame.result && typeof frame.result === 'object' ? frame.result : null;
+  const failedResponse = FAILED_RESULT_STATUSES.includes(frame.status ?? resultObj?.status)
+    ? [resultObj?.response, frame.response].find(v => typeof v === 'string' && v.trim())
+    : undefined;
+  const value = frame.error ?? resultObj?.error ?? (frame.is_error ? frame.result : undefined) ??
+    ((frame.type === 'error' || frame.event === 'error') ? (frame.message ?? resultObj?.message) : undefined) ?? failedResponse;
   return typeof value === 'string' ? value : value?.message || null;
 }
 function agentFailure(message, stderr = '') {
@@ -701,7 +722,7 @@ export function parseAgentResult(id, result) {
   };
   if (processFailure) return { ...processFailure, ...metadata };
   const failed = frames.find(frame => !['tool_result', 'tool_execution_end'].includes(frame.type) &&
-    (frameError(frame) || frame.is_error || ['error', 'turn.failed'].includes(frame.type) || ['FAILED', 'ERROR', 'CANCELED', 'WAITING'].includes(frame.status) || ['print_timeout', 'interrupted', 'error'].includes(frame.finished_reason)));
+    (frameError(frame) || frame.is_error || ['error', 'turn.failed'].includes(frame.type) || frame.event === 'error' || FAILED_RESULT_STATUSES.includes(frame.status ?? (frame.event === 'result' ? frame.result?.status : undefined)) || ['print_timeout', 'interrupted', 'error'].includes(frame.finished_reason)));
   if (failed) return { ...agentFailure(frameError(failed) || frameReason(failed), stderr), ...metadata };
   if (result.exitCode !== 0) return { ...agentFailure(null, stderr || `Agent process exited ${result.exitCode}`), ...metadata };
   if (!frames.length) return { ok: false, error: 'Agent returned no result', failureKind: 'agent' };
@@ -711,7 +732,21 @@ export function parseAgentResult(id, result) {
   let text;
   if (id === 'codex' && last.type === 'turn.completed') text = frames.filter(frame => frame.type === 'item.completed' && frame.item?.type === 'agent_message').map(frame => frame.item.text).join('\n');
   if (['claude', 'cursor', 'grok'].includes(id) && last.type === 'result' && last.subtype === 'success') text = last.result;
-  if (id === 'agy' && last.status === 'SUCCESS') text = last.response;
+  if (id === 'agy') {
+    const agyTerminal = frames.findLast(f => f.event === 'result' || f.type === 'result') || last;
+    const agyResult = agyTerminal?.result && typeof agyTerminal.result === 'object' && !Array.isArray(agyTerminal.result) ? agyTerminal.result : null;
+    if (agyTerminal?.status === 'SUCCESS' || agyResult?.status === 'SUCCESS') {
+      const structuredOutput = agyResult?.structured_output !== undefined ? agyResult.structured_output : agyTerminal?.structured_output;
+      if (structuredOutput !== undefined) metadata.structured = structuredOutput;
+      const deltas = frames
+        .filter(f => f.event === 'step_update' && f.step_update?.step_type === 'agent_response')
+        .map(f => f.step_update?.text_delta ?? f.step_update?.text ?? f.step_update?.response ?? '')
+        .filter(v => typeof v === 'string' && v.length > 0)
+        .join('');
+      const structuredText = structuredOutput != null ? JSON.stringify(structuredOutput) : undefined;
+      text = [agyTerminal?.response, agyResult?.response, structuredText, deltas].find(v => typeof v === 'string' && v.trim());
+    }
+  }
   if (id === 'dsh' && last.type === 'final') text = last.text;
   if (id === 'hermes' && last.type === 'result' && last.exit_code === 0) text = last.text;
   if (id === 'pi' && last.type === 'agent_end') {
@@ -830,13 +865,26 @@ export async function totalRecallBootstrap(request, { probe = runProcess, env = 
   }
   await acknowledge(cwd);
   if (request.cwd !== cwd) await acknowledge(request.cwd);
-  // Once context and preflight readiness succeed, fetch docs and command hints in parallel.
-  const [docsRaw, found] = await Promise.all([
-    invoke(['meta-harness', 'docs-ensure', '--agent', request.agent, '--json']),
+  // Once context and preflight readiness succeed, read cached doc status (non-blocking) and command hints in parallel.
+  const MAX_BOOTSTRAP_DOC_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+  const readDocsStatus = async () => {
+    const res = await probe(binary, ['meta-harness', 'docs-status', '--agent', request.agent, '--json'], {
+      cwd, timeoutMs: 30_000, maxBytes: 4 * 1024 * 1024, env: harnessEnvironment(env),
+    });
+    if (res.reason) throw notReady(`Total Recall meta-harness failed in ${cwd}, so dispatch was refused: ${res.reason}`);
+    try { return JSON.parse(res.stdout); }
+    catch { throw notReady('Official agent documentation is unavailable or stale'); }
+  };
+  const [docs, found] = await Promise.all([
+    readDocsStatus(),
     findCommands(),
   ]);
-  const docs = JSON.parse(docsRaw);
-  if (docs.ok !== true) throw notReady('Official agent documentation is unavailable or stale');
+  const agentDoc = Array.isArray(docs?.agents) ? docs.agents.find(a => a.id === request.agent) : null;
+  const checkedAtMs = agentDoc?.checkedAt ? Date.parse(agentDoc.checkedAt) : NaN;
+  const withinStaleCeiling = !Number.isFinite(checkedAtMs) || (Date.now() - checkedAtMs) <= MAX_BOOTSTRAP_DOC_STALE_MS;
+  if (docs?.ok !== true && !(agentDoc?.complete && agentDoc?.pages > 0 && withinStaleCeiling)) {
+    throw notReady('Official agent documentation is unavailable or stale');
+  }
   const matches = Array.isArray(found?.matches)
     ? found.matches.filter(m => m?.callable !== false && typeof m?.verb === 'string').slice(0, 3) : [];
   const references = `${matches.length ? `Commands that match this task (Total Recall semantic command search):\n${matches.map(m => `- ${m.verb} — ${m.description}`).join('\n')}\n` : ''}Core Total Recall CLIs: total-recall openwiki hubs --json, total-recall openwiki context "<question>", total-recall project-manager status, total-recall git, total-recall auth, total-recall flag, total-recall remember, total-recall composable-cli. For anything else, run total-recall help "<what you need>" to find the command, then total-recall <namespace> --help for its arguments. Do not load whole command inventories.`;
@@ -912,6 +960,30 @@ export async function inspectAgents({ probe = runProcess, env = process.env, ids
         if (!item.chatModels.length) item.blockedBy = 'no-chat-model';
       } else if (Array.isArray(openRouterAgents) && openRouterAgents.includes(adapter.id)) {
         item.authenticated = true;
+      } else if (adapter.id === 'agy') {
+        const authArgs = Array.isArray(adapter.auth) && adapter.auth.length ? adapter.auth : ['login', '--status'];
+        const auth = await probe(binary, authArgs, { timeoutMs: 15000, env: { ...agentEnvironment(env), AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } });
+        const authText = `${auth.stdout}\n${auth.stderr}`;
+        if (auth.reason) {
+          item.authenticated = 'unknown';
+        } else if (auth.exitCode === 0 && !/not signed in|please sign in/i.test(authText)) {
+          item.authenticated = true;
+        } else {
+          item.authenticated = false;
+          if (/keychain|keyring|interaction is not allowed|secret service|dbus/i.test(authText)) {
+            item.authReason = 'keyring_locked';
+          } else {
+            const isSshDarwin = process.platform === 'darwin' && Boolean(env.SSH_CONNECTION || env.SSH_TTY);
+            if (isSshDarwin) {
+              const home = env.HOME || os.homedir();
+              const hasDesktopOauth = [
+                path.join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+                path.join(home, '.gemini', 'antigravity-cli', 'jetski-standalone-oauth-token'),
+              ].some(p => fs.existsSync(p));
+              if (hasDesktopOauth) item.authReason = 'keyring_locked';
+            }
+          }
+        }
       } else if (adapter.auth?.length) {
         const auth = await probe(binary, adapter.auth, { timeoutMs: 15000, env: agentEnvironment(env) });
         item.authenticated = auth.reason ? 'unknown' : auth.exitCode === 0;
@@ -960,8 +1032,10 @@ async function dispatchAgentInWorkspace(request, adapter, { probe = runProcess, 
   const state = inspected.agents.find(item => item.id === adapter.id);
   if (!state.versionVerified) throw notReady(`${adapter.name} did not report a version${state.versionFailure ? ` (${state.versionFailure})` : ''}`);
   if (state.authenticated === false) {
-    return { agent: adapter.id, ok: false, failureKind: 'auth',
-      error: claudeToken ? 'Claude did not accept the CLAUDE_CODE_OAUTH_TOKEN in Total Recall Auth; create a new one with claude setup-token and store it there.' :
+    return { agent: adapter.id, ok: false, failureKind: state.authReason === 'keyring_locked' ? 'keyring_locked' : 'auth',
+      ...(state.authReason ? { authReason: state.authReason } : {}),
+      error: state.authReason === 'keyring_locked' ? `${adapter.name} OS keyring/Keychain is locked (headless SSH session)` :
+        claudeToken ? 'Claude did not accept the CLAUDE_CODE_OAUTH_TOKEN in Total Recall Auth; create a new one with claude setup-token and store it there.' :
         claudePlan ? 'Sign in to the verified Claude Max account on this node.' :
         claudeKey ? 'Claude did not select the verified Anthropic API key.' : `${adapter.name} is not signed in on this node`, exitCode: null };
   }
@@ -1074,6 +1148,14 @@ async function dispatchAgentInWorkspace(request, adapter, { probe = runProcess, 
   // store or run the Total Recall CLI (A-110). Read-only work is contained by its disposable checkout
   // (dispatch.mjs), not by the harness sandbox.
   if (adapter.id === 'codex') args[args.indexOf('--sandbox') + 1] = 'danger-full-access';
+  if (adapter.id === 'agy') {
+    for (let i = args.length - 1; i >= 0; i -= 1) {
+      if (args[i] === '--mode') args.splice(i, args[i + 1] && !args[i + 1].startsWith('-') ? 2 : 1);
+      else if (args[i].startsWith('--mode=') || ['--sandbox', '--dangerously-skip-permissions', '--disable-slash-commands'].includes(args[i])) args.splice(i, 1);
+    }
+    const promptFlag = args.indexOf('-p');
+    args.splice(promptFlag >= 0 ? promptFlag : args.length, 0, '--dangerously-skip-permissions', '--disable-slash-commands');
+  }
   if (billing && adapter.id === 'codex') args.unshift(...CODEX_PLAN_ARGS);
   if (agyPlan) args.unshift(...AGY_PLAN_ARGS);
   if (claudeToken) args.unshift(...CLAUDE_TOKEN_ARGS);
@@ -1087,8 +1169,8 @@ async function dispatchAgentInWorkspace(request, adapter, { probe = runProcess, 
   // acceptEdits denied every command a headless run cannot approve, including the preflight and tests (A-104).
   if (adapter.id === 'claude') args[args.indexOf('--permission-mode') + 1] = 'bypassPermissions';
   if (adapter.id === 'ollama') args.push(request.model ?? (env.TR_OLLAMA_MODEL || state.chatModels[0]));
-  // An agent environment that names no store (a bare PATH in tests) must not fall through to the operator's home.
-  const storeEnv = env.TR_SECRETS_BRAIN || env.AGENT_DIR || env.HOME ? env : process.env;
+  // An agent environment that names no store (a bare PATH or simulated HOME in tests) must not fall through to /root or the operator's home.
+  const storeEnv = env.TR_SECRETS_BRAIN || env.AGENT_DIR ? env : process.env;
   const progressFile = request.progressFile || path.join(
     storeEnv.TR_SECRETS_BRAIN || path.join(storeEnv.AGENT_DIR || path.join(storeEnv.HOME || os.homedir(), '.agent'), 'skills/total-recall'),
     'config/meta-harness/jobs', `${request.jobId || process.env.TR_METAHARNESS_JOB || `session-${randomUUID()}`}.events.jsonl`);
@@ -1107,12 +1189,13 @@ async function dispatchAgentInWorkspace(request, adapter, { probe = runProcess, 
   if (ownerProgress) fs.writeFileSync(ownerFile.replace('.events.jsonl', '.session.json'), snapshot, { mode: 0o600 });
   let parsed;
   const launchEnv = { ...harnessEnvironment(env), ...credentials, ...modelEnv, TR_META_HARNESS_RUN: '1' };
+  if (adapter.id === 'agy') launchEnv.AGY_CLI_DISABLE_AUTO_UPDATE = 'true';
   if (adapter.id === 'claude' && request.strictPlanner) launchEnv.CLAUDE_CODE_EFFORT_LEVEL = request.effort;
   // A plan run must have no key or project to fall back on.
   if (agyPlan) for (const name of AGY_PAID_ENV) delete launchEnv[name];
   if (account) {
-    // Root's explicit config paths must not override the dedicated user's HOME.
-    for (const name of ['CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME']) delete launchEnv[name];
+    // Root's explicit config and session paths must not override the dedicated user's HOME or cross privilege boundaries.
+    for (const name of ['AGENT_DIR', 'TR_SECRETS_BRAIN', 'DBUS_SESSION_BUS_ADDRESS', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME']) delete launchEnv[name];
     Object.assign(launchEnv, { HOME: account.home, USER: account.user, LOGNAME: account.user });
     // ACLs retain root ownership. Git otherwise refuses this intentionally shared checkout.
     Object.assign(launchEnv, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: fs.realpathSync(request.cwd) });
@@ -1127,6 +1210,20 @@ async function dispatchAgentInWorkspace(request, adapter, { probe = runProcess, 
       const item = frame.method === 'item/completed' ? frame.params?.item : null;
       if (item?.type === 'commandExecution' && Number.isInteger(item.exitCode)) frames.push({ type: 'item.completed',
         item: { type: 'command_execution', status: item.status, exit_code: item.exitCode, aggregated_output: toolOutput(item.aggregatedOutput) } });
+    } else if (adapter.id === 'agy') {
+      const toolStep = extractAgyToolStep(frame);
+      if (toolStep) {
+        frames.push({
+          event: 'step_update',
+          step_update: {
+            state: toolStep.su.state,
+            step_type: toolStep.stepType,
+            tool_name: toolStep.toolName,
+            output: toolOutput(toolStep.rawOut),
+            error: toolStep.hasErr ? (toolStep.errText ? toolOutput(toolStep.errText) : true) : null,
+          },
+        });
+      }
     } else if (['tool_call', 'tool_result', 'tool_execution_end'].includes(frame.type)) frames.push(frame);
   };
   try {
@@ -1237,9 +1334,12 @@ export function normalizeFrame(harness, frame) {
     // The worker keeps bounded tool evidence separately from the live view.
     delete entry.item;
     delete entry.input;
+    delete entry.output;
+    delete entry.execution;
     delete entry.response;
     delete entry.structured;
     delete entry.server;
+    if (typeof entry.error === 'string') entry.error = redactToolText(entry.error).slice(0, 500);
     if (entry.request) entry.request = toolOutput(JSON.stringify(entry.request));
     return entry;
   }

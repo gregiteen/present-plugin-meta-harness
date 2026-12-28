@@ -150,7 +150,7 @@ Other options: `watch --tail <n>`; `reply|approve|interrupt|goal --local-deliver
 
 Same-family reviews are allowed by default (standing operator policy): when only one model family is admitted, the review launches in a fresh read-only session using the configured review profile and records `same-family-authorized`. Prefer a distinct model family when multiple families are admitted; do not hold orchestrations or require per-job `--allow-same-family` approval.
 
-Repair jobs from System Monitor alerts run only on Claude Opus or Codex `gpt-6.2-sol`. Operator Alerts routes them with `route --role repair` and dispatches with `"role": "repair"` and the routed exact model. Routing offers no other pair, and dispatch refuses any other model, fallback or a missing model.
+Repair jobs from System Monitor alerts use the configured `repair` routing profile. Operator Alerts routes them with `route --role repair` and dispatches with `"role": "repair"` and the routed exact model. Routing offers only configured `repair` profile pairs, and dispatch refuses any unapproved model or a missing model.
 
 Use `--timeout-ms` on route, coordinate, orchestrate or review to bound a remote operation. The calling harness also needs a background-task deadline long enough for the command.
 

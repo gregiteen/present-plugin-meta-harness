@@ -2,6 +2,7 @@
   "id": "meta-harness",
   "name": "Metaharness",
   "version": "0.5.83",
+  "license": "MIT",
   "description": "Discover, configure, document, track, and run coding agent harnesses through Total Recall across mesh nodes.",
   "configuration": {
     "fields": [
@@ -2433,7 +2434,7 @@
   "tasks": [
     {
       "intent": "Keep official agent documentation and Total Recall integrations current",
-      "schedule": "0 4 * * 0",
+      "schedule": "0 4 * * *",
       "command": "maintenance",
       "placement": "selected-node",
       "timeout_ms": 600000

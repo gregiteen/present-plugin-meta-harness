@@ -97,6 +97,28 @@ test('existing real core preflight restores a missing disposable npm tree, runs 
   for (const skill of ['total-recall', 'ssss']) write(`.agent/skills/${skill}/SKILL.md`, '# Disposable fixture skill\n');
   // Real Core preflight verifies the enabled global brain; this is an empty, isolated fixture.
   fs.mkdirSync(path.join(repo, '.agent', 'skills', 'total-recall', 'memory-vault'), { recursive: true });
+  // Core requires a 10% volume bulk reserve (capped at 40 GiB, floor 4 GiB) when no external
+  // dependency store is configured. Never touch host mounts automatically; skip cleanly if the
+  // local volume is below Core's reserve unless TR_TEST_EXTERNAL_TEMP_ROOT explicitly opts in.
+  try {
+    const { blocks, bavail, bsize } = fs.statfsSync(root);
+    const reserve = Math.max(4 * 1024 ** 3, Math.min(40 * 1024 ** 3, Math.floor((blocks * bsize) / 10)));
+    if (bavail * bsize < reserve) {
+      const optInVol = process.env.TR_TEST_EXTERNAL_TEMP_ROOT;
+      if (!optInVol) {
+        t.skip('Host volume free space is below Core 10% bulk reserve and TR_TEST_EXTERNAL_TEMP_ROOT is unset');
+        return;
+      }
+      const real = fs.realpathSync(optInVol);
+      const isolatedExtStore = fs.mkdtempSync(path.join(real, 'mh-bootstrap-fixture-'));
+      t.after(() => fs.rmSync(isolatedExtStore, { recursive: true, force: true }));
+      fs.mkdirSync(path.join(isolatedExtStore, 'npm'), { mode: 0o700 });
+      fs.mkdirSync(path.join(isolatedExtStore, 'pnpm'), { mode: 0o700 });
+      const fixtureDepStorage = path.join(root, '.config', 'total-recall', 'dependency-storage.json');
+      fs.mkdirSync(path.dirname(fixtureDepStorage), { recursive: true });
+      fs.writeFileSync(fixtureDepStorage, JSON.stringify({ version: 1, root: isolatedExtStore }));
+    }
+  } catch { /* statfs unavailable: run test normally */ }
   write('dep/package.json', { name: 'bootstrap-dep', version: '1.0.0', main: 'index.cjs' });
   write('dep/index.cjs', 'module.exports = 42;\n');
   write('authored.txt', 'keep authored file\n');
@@ -145,4 +167,43 @@ test('existing real core preflight restores a missing disposable npm tree, runs 
   assert.deepEqual(events, ['context', 'preflight']);
   assert.equal(fs.readFileSync(path.join(repo, 'package-lock.json'), 'utf8'), '{ invalid fixture lock');
   assert.equal(fs.readFileSync(path.join(repo, 'authored.txt'), 'utf8'), 'keep authored file\n');
+});
+
+test('bootstrap reads docs-status non-blockingly and enforces bounded staleness ceiling', async t => {
+  const { root, env } = fixture(t);
+  const seenDocsArgs = [];
+  const recentCheckedAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+  const prompt = await totalRecallBootstrap({ agent: 'agy', cwd: root, prompt: 'stale but bounded docs' }, {
+    env,
+    probe: async (_binary, args) => {
+      if (args[0] === 'context') return reply({ ready: true, context: 'fixture rules' });
+      if (args[0] === 'preflight') return reply({ ok: true, receipt: 'ack' });
+      if (args[0] === 'meta-harness') {
+        seenDocsArgs.push(args.slice(1));
+        return {
+          exitCode: 1,
+          stdout: JSON.stringify({ ok: false, remote: true, sourceNode: 'cloud.mesh.ultrachat.app', agents: [{ id: 'agy', complete: true, pages: 12, checkedAt: recentCheckedAt }] }),
+        };
+      }
+      return reply({ matches: [] });
+    },
+  });
+  assert.deepEqual(seenDocsArgs, [['docs-status', '--agent', 'agy', '--json']]);
+  assert.match(prompt, /cloud\.mesh\.ultrachat\.app/);
+
+  const expiredCheckedAt = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+  await assert.rejects(totalRecallBootstrap({ agent: 'agy', cwd: root, prompt: 'expired docs' }, {
+    env,
+    probe: async (_binary, args) => {
+      if (args[0] === 'context') return reply({ ready: true, context: 'fixture rules' });
+      if (args[0] === 'preflight') return reply({ ok: true, receipt: 'ack' });
+      if (args[0] === 'meta-harness') {
+        return {
+          exitCode: 1,
+          stdout: JSON.stringify({ ok: false, remote: true, sourceNode: 'cloud.mesh.ultrachat.app', agents: [{ id: 'agy', complete: true, pages: 12, checkedAt: expiredCheckedAt }] }),
+        };
+      }
+      return reply({ matches: [] });
+    },
+  }), /Official agent documentation is unavailable or stale/);
 });

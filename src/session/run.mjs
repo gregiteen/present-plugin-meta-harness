@@ -6,6 +6,7 @@ import { createClaudeDriver } from './claude.mjs';
 import { createCodexDriver } from './codex.mjs';
 import { createResumeDriver } from './resume.mjs';
 import { GOAL_SCHEMA, readResult } from './result.mjs';
+import { redactToolText } from '../failure-classification.mjs';
 import { tailInbox, appendEvent, waitingRequests } from '../control.mjs';
 import { mcpConfigFor, createMcpTools, NO_ANSWER, QUESTION_TIMEOUT_MS } from '../mcp-server.mjs';
 import { captureCallerContext, readCallerContext } from '../caller-context.mjs';
@@ -143,7 +144,14 @@ export async function runSession({ request, adapter, binary, args, env, prompt, 
     costUsd: sum.costUsd + (entry.usage.costUsd || 0), turns: sum.turns + entry.turns,
   }), { inputTokens: 0, outputTokens: 0, costUsd: 0, turns: 0 });
   const toolResults = [];
-  const emit = event => progress ? progress.event(event) : appendEvent(job, event);
+  const emit = event => {
+    if (progress) return progress.event(event);
+    const { item: _item, input: _input, output: _output, response: _response, structured: _structured, server: _server, execution: _execution, ...safe } = event || {};
+    if (typeof safe.text === 'string') safe.text = redactToolText(safe.text).slice(0, 300);
+    if (typeof safe.error === 'string') safe.error = redactToolText(safe.error).slice(0, 500);
+    if (safe.request !== undefined) safe.request = redactToolText(typeof safe.request === 'string' ? safe.request : JSON.stringify(safe.request)).slice(0, 4096);
+    return appendEvent(job, safe);
+  };
   const stop = (failureKind, error) => {
     if (stopResult) return;
     stopResult = { ok: false, failureKind, error };
@@ -170,9 +178,11 @@ export async function runSession({ request, adapter, binary, args, env, prompt, 
       if (options.maxTurns !== undefined && totals().turns > options.maxTurns) limit('Job turn limit reached.');
     }
     const item = event.item;
-    if (event.kind === 'step-end' && toolResults.length < 20 && (event.toolUseId || item?.type === 'commandExecution')) {
-      toolResults.push({ tool: item ? 'shell' : 'tool', status: event.isError || item?.exitCode ? 'failed' : 'completed',
-        ...(Number.isInteger(item?.exitCode) ? { exitCode: item.exitCode } : {}), output: String(item?.aggregatedOutput || event.text || '').slice(0, 4096) });
+    if (event.kind === 'step-end' && toolResults.length < 20 && (event.toolUseId || item?.type === 'commandExecution' || event.toolName)) {
+      const rawOut = redactToolText(item?.aggregatedOutput || event.output || event.text || '');
+      toolResults.push({ tool: item ? 'shell' : (event.toolName || 'tool'), status: event.isError || item?.exitCode ? 'failed' : 'completed',
+        ...(Number.isInteger(item?.exitCode) ? { exitCode: item.exitCode } : {}),
+        output: rawOut.length > 4096 ? `${rawOut.slice(0, 4096)}\n[output truncated]` : rawOut });
     }
     if (event.kind === 'question' || event.kind === 'approval') {
       // Native tool permissions resolve immediately. Information requests can wait for an answer.
@@ -265,7 +275,7 @@ export async function runSession({ request, adapter, binary, args, env, prompt, 
       }));
       if (!answer || stopResult) break;
       appendEvent(job, { kind: 'ack', command: 'ask', requestId: answer.request.requestId, ok: true, value: answer.text, text: answer.text, ...(answer.timeout ? { timeout: true } : {}) });
-      result = await next(`The operator answered your question ${answer.request.text}: ${answer.text}\nContinue the task.`);
+      result = await next(`The operator answered your question ${answer.request.text}: ${answer.text}\nContinue the task.`, options.resultSchema);
     }
     if (result.ok && options.maxTokens !== undefined && usage.inputTokens === null && usage.outputTokens === null) {
       result = { ...result, ok: false, failureKind: 'limit', error: 'The harness did not report token usage, so the token cap cannot be enforced.' };
@@ -307,7 +317,7 @@ export async function runSession({ request, adapter, binary, args, env, prompt, 
     }
     return { ...result, ...stopResult, usage: { ...usage }, turns,
       capabilities: capabilities(),
-      toolResults, toolExecutionVerified: toolResults.length > 0, commandExecutionVerified: toolResults.some(t => t.tool === 'shell' && t.status === 'completed') };
+      toolResults, toolExecutionVerified: toolResults.length > 0, commandExecutionVerified: toolResults.some(t => ['shell', 'Bash', 'bash', 'exec', 'terminal', 'run_command'].includes(t.tool) && t.status === 'completed') };
   } finally {
     budget.get(runId).stop = null;
     clearTimeout(timer); unregister();

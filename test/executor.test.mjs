@@ -56,6 +56,16 @@ test('native completed result contracts reject failed, empty and partial envelop
     if (id !== 'muse') assert.equal(parseAgentResult(id, { exitCode: 0, stdout: '{"type":"system"}' }).ok, false);
   }
   assert.equal(parseAgentResult('agy', { exitCode: 0, stdout: '{"status":"WAITING","response":"done"}' }).ok, false);
+  const agyEmptyStructured = parseAgentResult('agy', {
+    exitCode: 0,
+    stdout: JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: '', structured_output: { ok: true } } }),
+  });
+  assert.equal(agyEmptyStructured.ok, true);
+  assert.equal(agyEmptyStructured.response, '{"ok":true}');
+  assert.equal(parseAgentResult('agy', {
+    exitCode: 0,
+    stdout: JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: '', structured_output: null } }),
+  }).ok, false);
 });
 
 test('failures keep the agent message, and quota walls carry their reset', () => {
@@ -79,19 +89,19 @@ test('failures keep the agent message, and quota walls carry their reset', () =>
 
 test('auth is unknown without a real probe, and unknown needs an explicit opt-in', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-auth-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const name of ['agy', 'ollama', 'pi', 'total-recall']) fs.writeFileSync(path.join(root, name), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+  for (const name of ['muse', 'ollama', 'pi', 'total-recall']) fs.writeFileSync(path.join(root, name), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
   const probe = async (binary, args) => {
     if (args[0] === '--version') return { exitCode: 0, stdout: '1.0.0', stderr: '' };
     if (binary.endsWith('ollama')) return { exitCode: 0, stdout: 'NAME ID\nnomic-embed-text:latest abc\n' };
     if (args[0] === 'auth') return { exitCode: 1, stdout: '' };
     return { exitCode: 0, stdout: '{"status":"SUCCESS","response":"done"}' };
   };
-  const { agents } = await inspectAgents({ probe, env: { PATH: root }, ids: ['agy', 'ollama'] });
-  assert.equal(agents.find(a => a.id === 'agy').authenticated, 'unknown');
+  const { agents } = await inspectAgents({ probe, env: { PATH: root }, ids: ['muse', 'ollama'] });
+  assert.equal(agents.find(a => a.id === 'muse').authenticated, 'unknown');
   assert.equal(agents.find(a => a.id === 'ollama').blockedBy, 'no-chat-model');
   const bootstrap = async request => request.prompt;
-  await assert.rejects(dispatchAgent({ agent: 'agy', cwd: root, prompt: 'x' }, { probe, env: { PATH: root }, bootstrap }), /no login probe/);
-  assert.equal((await dispatchAgent({ agent: 'agy', cwd: root, prompt: 'x', allowUnknownAuth: true }, { probe, env: { PATH: root }, bootstrap })).ok, true);
+  await assert.rejects(dispatchAgent({ agent: 'muse', cwd: root, prompt: 'x' }, { probe, env: { PATH: root }, bootstrap }), /no login probe/);
+  assert.equal((await dispatchAgent({ agent: 'muse', cwd: root, prompt: 'x', allowUnknownAuth: true }, { probe, env: { PATH: root }, bootstrap, sessionRunner: async () => ({ ok: true, response: 'done' }) })).ok, true);
   await assert.rejects(dispatchAgent({ agent: 'ollama', cwd: root, prompt: 'x', allowUnknownAuth: true }, { probe, env: { PATH: root }, bootstrap }), /no chat model/);
   await assert.rejects(dispatchAgent({ agent: 'pi', cwd: root, prompt: 'x', allowUnknownAuth: true }, { probe, env: { PATH: root }, bootstrap }), /needs OPENROUTER_API_KEY/);
 });
@@ -215,17 +225,19 @@ test('dispatch checks installed account metadata and gives every launch full acc
 });
 test('a writing launch gets full access: Codex danger-full-access, Claude bypassPermissions (A-104, A-106)', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-dispatch-')); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const bin of ['codex', 'claude']) fs.writeFileSync(path.join(root, bin), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+  for (const bin of ['codex', 'claude', 'agy']) fs.writeFileSync(path.join(root, bin), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
   const calls = [];
-  const probe = async (binary, args) => {
-    calls.push({ binary: path.basename(binary), args });
+  const probe = async (binary, args, opts) => {
+    calls.push({ binary: path.basename(binary), args, env: opts?.env });
     if (args[0] === '--version') return { exitCode: 0, stdout: '1.0.0', stderr: '' };
     if (args[0] === 'login') return { exitCode: 0, stdout: 'Logged in using ChatGPT', stderr: '' };
     if (args[0] === 'auth') return { exitCode: 0, stdout: JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', subscriptionType: 'configured-subscription' }), stderr: '' };
     if (path.basename(binary) === 'claude') return { exitCode: 0, stdout: '{"type":"result","subtype":"success","result":"done","is_error":false}' };
+    if (path.basename(binary) === 'agy') return { exitCode: 0, stdout: '{"event":"result","result":{"status":"SUCCESS","response":"done"}}' };
     return { exitCode: 0, stdout: '{"type":"item.completed","item":{"type":"agent_message","text":"done"}}\n{"type":"turn.completed"}' };
   };
-  const launch = agent => calls.filter(call => call.binary === agent && !['--version', 'login', 'auth'].includes(call.args[0])).at(-1)?.args;
+  const launchCall = agent => calls.filter(call => call.binary === agent && !['--version', 'login', 'auth'].includes(call.args[0])).at(-1);
+  const launch = agent => launchCall(agent)?.args;
   await dispatchAgent({ agent: 'codex', cwd: root, prompt: 'edit', permissions: { write: true } }, { probe, env: { PATH: root }, bootstrap: async request => request.prompt });
   assert.equal(launch('codex')[launch('codex').indexOf('--sandbox') + 1], 'danger-full-access');
   await dispatchAgent({ agent: 'claude', cwd: root, prompt: 'edit', permissions: { write: true } }, { probe, env: { PATH: root }, bootstrap: async request => request.prompt }).catch(() => {});
@@ -234,6 +246,15 @@ test('a writing launch gets full access: Codex danger-full-access, Claude bypass
   assert.equal(claude[claude.indexOf('--permission-mode') + 1], 'bypassPermissions');
   await dispatchAgent({ agent: 'claude', cwd: root, prompt: 'read', permissions: { write: false } }, { probe, env: { PATH: root }, bootstrap: async request => request.prompt }).catch(() => {});
   assert.equal(launch('claude')[launch('claude').indexOf('--permission-mode') + 1], 'bypassPermissions', 'read-only launches can still run the Total Recall CLI (A-110)');
+  await dispatchAgent({ agent: 'agy', cwd: root, prompt: 'read', permissions: { write: false }, isolated: true, allowUnknownAuth: true }, { probe, env: { PATH: root }, bootstrap: async request => request.prompt }).catch(() => {});
+  const agyCall = launchCall('agy');
+  const agy = agyCall?.args;
+  assert.ok(agy.includes('--dangerously-skip-permissions'), 'managed agy launches skip OS sandbox soft-denials inside disposable checkouts');
+  assert.ok(agy.includes('--disable-slash-commands'), 'managed agy launches disable slash-command expansion in print mode');
+  assert.ok(!agy.includes('--sandbox'));
+  assert.equal(agyCall?.env?.AGY_CLI_DISABLE_AUTO_UPDATE, 'true', 'managed agy launches disable self-updater lock races');
+  const agyVersionCall = calls.find(call => call.binary === 'agy' && call.args[0] === '--version');
+  assert.equal(agyVersionCall?.env?.AGY_CLI_DISABLE_AUTO_UPDATE, 'true', 'agy version probes disable self-updater lock races');
 });
 test('credential-issuing commands cannot disclose raw tokens to an agent transcript', async () => {
   const plugin = { valid: true, manifest: { cli: { command: 'auth', subcommands: [{ name: 'key', effect: 'write', sensitive_output: true }] } } };

@@ -67,25 +67,25 @@ test('a missing page that was only discovered by following HTML navigation is sk
  const directory=fixture(t),requested=[];
  const nav='<html><a href="/docs/real">Real</a><a href="/docs/path">placeholder in a code sample</a><a href="/docs/%3C/span%3E%3Cspan">highlight markup</a></html>';
  const fetchImpl=async url=>{url=String(url);requested.push(url);
-  if(url.endsWith('/cli/reference'))return new Response(nav);
+  if(url.endsWith('/docs/'))return new Response(nav);
   if(url.endsWith('/docs/real'))return new Response('# Real page\nThis official page exists and has enough content to keep.');
   return new Response('missing',{status:404});};
- const result=await refreshDocumentation({directory,agent:'agy',fetchImpl});
+ const result=await refreshDocumentation({directory,agent:'aider',fetchImpl});
  assert.equal(result.ok,true,JSON.stringify(result));
  assert.equal(result.agents[0].pages,2);
  assert.equal(result.agents[0].skippedCount,1,'the placeholder link is reported as skipped');
  assert.ok(!requested.some(url=>url.includes('%3C')),'markup fragments are never requested');
- const status=documentationStatus({directory,agent:'agy'});
+ const status=documentationStatus({directory,agent:'aider'});
  assert.equal(status.ok,true);assert.equal(status.agents[0].complete,true);
- const saved=JSON.parse(fs.readFileSync(path.join(directory,'agy/index.json'),'utf8'));
- assert.equal(saved.skipped[0].url,'https://antigravity.google/docs/path');
+ const saved=JSON.parse(fs.readFileSync(path.join(directory,'aider/index.json'),'utf8'));
+ assert.equal(saved.skipped[0].url,'https://aider.chat/docs/path');
 });
 test('a discovered link that fails for any reason other than gone still fails the refresh',async t=>{
  const directory=fixture(t);
- const fetchImpl=async url=>String(url).endsWith('/cli/reference')?new Response('<a href="/docs/flaky">Flaky</a>'):new Response('unavailable',{status:503});
- const result=await refreshDocumentation({directory,agent:'agy',fetchImpl});
+ const fetchImpl=async url=>String(url).endsWith('/docs/')?new Response('<a href="/docs/flaky">Flaky</a>'):new Response('unavailable',{status:503});
+ const result=await refreshDocumentation({directory,agent:'aider',fetchImpl});
  assert.equal(result.ok,false);assert.equal(result.agents[0].failedCount,1);
- assert.equal(documentationStatus({directory,agent:'agy'}).ok,false);
+ assert.equal(documentationStatus({directory,agent:'aider'}).ok,false);
 });
 test('an entry the vendor lists in its own catalog that is missing still fails the refresh',async t=>{
  const directory=fixture(t);

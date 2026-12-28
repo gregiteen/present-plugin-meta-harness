@@ -115,6 +115,24 @@ export function validateHarnessProvider(provider, fallbackMeta = {}) {
       throw new Error(`Harness provider "${id}" connectSurface requires a mode`);
     }
   }
+  if (provider.authContract) {
+    const ac = provider.authContract;
+    if (typeof ac !== 'object' || Array.isArray(ac)) {
+      throw new Error(`Harness provider "${id}" authContract must be an object`);
+    }
+    const VALID_MODES = ['cli-oauth', 'api-key', 'local', 'none'];
+    if (typeof ac.mode !== 'string' || !VALID_MODES.includes(ac.mode)) {
+      throw new Error(`Harness provider "${id}" authContract.mode must be one of: ${VALID_MODES.join(', ')}`);
+    }
+    for (const field of ['probeArgs', 'headlessLoginArgs', 'credentialKeys', 'authFilePaths']) {
+      if (ac[field] !== undefined && (!Array.isArray(ac[field]) || ac[field].some(v => typeof v !== 'string'))) {
+        throw new Error(`Harness provider "${id}" authContract.${field} must be an array of strings`);
+      }
+    }
+    if (ac.keychainSensitiveOnSsh !== undefined && typeof ac.keychainSensitiveOnSsh !== 'boolean') {
+      throw new Error(`Harness provider "${id}" authContract.keychainSensitiveOnSsh must be a boolean`);
+    }
+  }
 
   return {
     id,
@@ -123,7 +141,14 @@ export function validateHarnessProvider(provider, fallbackMeta = {}) {
     version: String(fallbackMeta.version || '0.0.0'),
     aliases,
     gateAdapter: provider.gateAdapter || null,
-    executionAdapter: provider.executionAdapter ? { id, name: provider.name || fallbackMeta.name || id, ...provider.executionAdapter, fromPlugin: true } : null,
+    executionAdapter: provider.executionAdapter ? {
+      id,
+      name: provider.name || fallbackMeta.name || id,
+      ...provider.executionAdapter,
+      ...(provider.authContract ? { authContract: provider.authContract } : {}),
+      fromPlugin: true,
+    } : null,
+    authContract: provider.authContract || null,
     connectSurface: provider.connectSurface || null,
     docSource: provider.docSource ? { id, ...provider.docSource } : null,
     preferencesSchema: provider.preferencesSchema || null,

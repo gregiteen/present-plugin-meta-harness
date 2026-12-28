@@ -59,6 +59,14 @@ function fleetTelemetry(run = runHostCli) {
     return { ok: false, error: String(error.message), nodes: [] };
   }
 }
+function meshNodeDirectory(run = runHostCli) {
+  try {
+    const parsed = JSON.parse(run(['mesh', 'nodes', '--json']) || 'null');
+    return Array.isArray(parsed?.nodes) ? parsed.nodes : [];
+  } catch {
+    return [];
+  }
+}
 
 const METERED_HARNESSES = new Set(['dsh', 'hermes', 'openclaw', 'pi', 'aider', 'goose', 'openhands', 'cline']);
 const METERED_TTL_MS = 5 * 60 * 1000;
@@ -172,10 +180,33 @@ export async function inspectQuotas(options = {}) {
   const disabledSet = new Set(Array.isArray(policy.disabledHarnesses) ? policy.disabledHarnesses : []);
   const quotas = {};
   const fleet = (options.fleet || fleetTelemetry)();
-  const rowFor = node => fleet.nodes.find(row => [row.hostname, row.ip].includes(node) || String(row.hostname || '').split('.')[0] === node);
+  const matchFleetRow = target => fleet.nodes.find(row => [row.hostname, row.ip].includes(target) || String(row.hostname || '').split('.')[0] === target);
+  const resolveNode = node => {
+    const direct = matchFleetRow(node);
+    if (direct) return { row: direct, target: direct.hostname || node };
+    const key = String(node || '').trim();
+    if (!key) return { row: undefined, target: node };
+    const directory = typeof options.meshNodes === 'function' ? options.meshNodes() : (Array.isArray(options.meshNodes) ? options.meshNodes : meshNodeDirectory());
+    const entry = directory.find(m => [
+      m?.id != null ? String(m.id) : null,
+      m?.hostname,
+      String(m?.hostname || '').split('.')[0],
+      m?.os_hostname,
+      m?.ip,
+      m?.lan_ip,
+      ...(Array.isArray(m?.ips) ? m.ips : []),
+    ].filter(Boolean).includes(key));
+    if (!entry) return { row: undefined, target: node };
+    const row = [entry.ip, entry.hostname, entry.os_hostname, entry.lan_ip, ...(Array.isArray(entry.ips) ? entry.ips : [])]
+      .filter(Boolean).map(matchFleetRow).find(Boolean);
+    return { row, target: entry.hostname || row?.hostname || node };
+  };
 
+  let remoteTarget = options.node;
   if (remote) {
-    const row = rowFor(options.node);
+    const resolved = resolveNode(options.node);
+    const row = resolved.row;
+    remoteTarget = resolved.target;
     if (!row || row.freeMemGB === null) throw new Error(`No telemetry from mesh node ${options.node}${fleet.ok ? '' : `: ${fleet.error}`}`);
     quotas.system = { ...row, node: options.node };
   } else {
@@ -197,7 +228,7 @@ export async function inspectQuotas(options = {}) {
   const scopedIds = !remote && !options.all && policy.enabled
     ? [...new Set([...INCLUDED_AGENTS, ...Object.keys(policy.openRouter || {})])].filter(id => !disabledSet.has(id))
     : undefined;
-  const inspected = remote ? await (options.inspectNodeFn || inspectNode)(options.node) :
+  const inspected = remote ? await (options.inspectNodeFn || inspectNode)(remoteTarget) :
     await (options.inspect || inspectAgents)({ env: process.env, cwd: options.cwd, claudePlan, ...(scopedIds?.length ? { ids: scopedIds } : {}) });
   const codexLimits = remote ? null : readCodexRateLimits();
   const agyUsage = remote ? null : (options.agyUsage !== undefined
@@ -229,7 +260,7 @@ export async function inspectQuotas(options = {}) {
     if (disabledSet.has(installed.id)) continue;
     const agent = policy.enabled && !remote && installed.id === 'claude' && !claudePlan
       ? { ...installed, authenticated: claudeToken || claudeProofCurrent(policy) }
-      : policy.enabled && !remote && installed.id === 'agy' && policy.agy
+      : policy.enabled && !remote && installed.id === 'agy' && policy.agy && installed.authenticated !== false
       ? { ...installed, authenticated: true }
       : installed;
     const wall = walls[agent.id];
@@ -241,6 +272,7 @@ export async function inspectQuotas(options = {}) {
     let status = 'ready';
     if (!agent.installed) status = 'not_installed';
     else if (policyBlocked) status = 'blocked';
+    else if (agent.authReason === 'keyring_locked') status = 'keyring_locked';
     else if (agent.authenticated === false || block) status = 'needs_auth';
     else if (agent.blockedBy) status = 'blocked';
     else if (wall) status = canRecheck ? 'unverified' : 'exhausted';
@@ -251,6 +283,7 @@ export async function inspectQuotas(options = {}) {
         agent.id === 'ollama' ? 'local' : metered.has(agent.id) ? 'metered' : 'subscription',
       rolling5hUsedPercent: null, weeklyUsedPercent: null, usagePercent: null,
       quotaSource: 'none', quotaNote: reason || (canRecheck ? 'The last quota refusal is old enough for an admission recheck' : 'No usage figure is available from this harness'), status,
+      ...(agent.authReason ? { authReason: agent.authReason } : {}),
       ...(explicitOpenRouter ? { explicitOpenRouter: true } : {}),
       ...(block ? { authError: block.message, authObservedAt: block.observedAt } : {}),
       ...(wall ? { resetsAt: wall.until, wallMessage: wall.message } : {}),

@@ -35,6 +35,7 @@ function authFileMtimeMs(candidates) {
  * account quota walls, auth walls, and cached quota snapshots.
  */
 export function harnessAuthChangedAt(harness, env = process.env) {
+  if (env === process.env && env.TR_META_HARNESS_TEST_MODE === '1') return 0;
   const home = env.HOME || os.homedir();
   if (harness === 'codex') {
     const homes = Object.values(codexHomes(env.CODEX_HOME, home));
@@ -46,6 +47,9 @@ export function harnessAuthChangedAt(harness, env = process.env) {
   }
   if (harness === 'agy') {
     return authFileMtimeMs([
+      path.join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+      path.join(home, '.gemini', 'antigravity-cli', 'jetski-standalone-oauth-token'),
+      path.join(home, '.gemini', 'jetski-standalone-oauth-token'),
       path.join(home, '.gemini', 'oauth_creds.json'),
       path.join(home, '.gemini', 'antigravity', 'oauth_creds.json'),
       path.join(home, '.antigravity', 'auth.json'),
@@ -467,7 +471,7 @@ export function readAgyUsage({ execFn, binary = 'agy', timeoutMs = 10_000, now =
   const authMtime = execFn ? 0 : harnessAuthChangedAt('agy', env);
   if (!execFn && ttlMs > 0 && agyUsageCache && now - agyUsageCache.at < ttlMs && authMtime <= agyUsageCache.at) return agyUsageCache.value;
   try {
-    const cleanEnv = { ...env };
+    const cleanEnv = { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' };
     for (const key of AGY_PAID_ENV_KEYS) delete cleanEnv[key];
     const out = execFn
       ? execFn(binary, ['usage', '--json'], { timeout: timeoutMs, env: cleanEnv })

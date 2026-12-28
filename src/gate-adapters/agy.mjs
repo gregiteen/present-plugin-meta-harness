@@ -45,26 +45,32 @@ export const agyAdapter = {
     let tool = 'other';
     let command;
     let filePath;
+    const targetPath = () => args.Path || args.TargetFile || args.AbsolutePath || args.DirectoryPath ||
+      args.SearchPath || args.SearchDirectory || args.NotebookPath || args.file_path || args.path || '';
 
-    if (name === 'run_command' || name === 'Bash') {
+    if (name === 'run_command' || name === 'send_command_input' || name === 'notebook_execution' || name === 'Bash') {
       tool = 'shell';
-      command = args.CommandLine || args.command || '';
-    } else if (name === 'read_file' || name === 'view_file' || name === 'list_resources' || name === 'read_resource' || /^(Read|Glob|Grep)$/.test(name)) {
+      command = args.CommandLine || args.command || args.Input || '';
+      if (name === 'notebook_execution') filePath = targetPath();
+    } else if (/^(read_file|view_file|view_file_outline|view_code_item|find_by_name|grep_search|list_dir|list_resources|read_resource|Read|Glob|Grep)$/.test(name)) {
       tool = 'read';
-      filePath = args.Path || args.file_path || args.path || '';
-    } else if (name === 'write_file' || name === 'edit_file' || /^(Edit|Write)$/.test(name)) {
+      filePath = targetPath();
+    } else if (/^(write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|sed_file|notebook_edit|delete_knowledge|save_knowledge|generate_image|Edit|Write)$/.test(name)) {
       tool = 'write';
-      filePath = args.Path || args.file_path || args.path || '';
-    } else if (name === 'search_web' || /^(WebFetch|WebSearch)$/.test(name)) {
+      filePath = targetPath();
+    } else if (/^(search_web|read_url_content|WebFetch|WebSearch)$/.test(name)) {
       tool = 'web';
     } else if (/^(update_focus|update_steps)$/.test(name)) {
       tool = 'ui';
-    } else if (/^(ask_question|show_message|manage_task|list_plugin_accounts|search_marketplace|schedule)$/.test(name)) {
+    } else if (/^(finish|wait|wait_5_seconds|command_status|list_permissions|ask_permission|ask_custom_permission|ask_question|show_message|manage_task|list_plugin_accounts|search_marketplace|schedule)$/.test(name)) {
       tool = 'meta';
     } else if (/^(invoke_subagent|define_subagent|send_message|manage_subagents|swarm|run_workflow)$/.test(name)) {
       tool = 'agent';
-    } else if (/^(webview_browser|browser_subagent|read_browser_page|open_browser_url)$/.test(name)) {
+    } else if (/^(webview_browser|read_browser_page|list_browser_pages|capture_browser_screenshot|capture_browser_console_logs|browser_get_dom|browser_get_network_request|browser_list_network_requests|browser_scroll|browser_scroll_dom)$/.test(name)) {
       tool = 'browser';
+    } else if (/^(manage_inbox|browser_subagent|open_browser_url|click_browser_pixel|execute_browser_javascript)$/.test(name) || name.startsWith('browser_')) {
+      // Mutating inbox/browser actions (including browser_subagent delegation) stay 'other' so preflight receipt checks and interactive 'ask' remain enforced.
+      tool = 'other';
     } else if (name === 'call_mcp_tool') {
       tool = 'mcp';
     }
