@@ -218,9 +218,19 @@ export function assertWorkspaceAllowed(workspace) {
   }
 }
 
+function extractScopeCheckText(task) {
+  const raw = String(task || '');
+  // Project Manager single-objective briefs embed a read-only 5-doc context slice whose docs may
+  // reference historical phases or "all repositories". Evaluate scope against the objective itself.
+  const objMatch = raw.match(/(?:^|\n)Objective:\s*([\s\S]*?)(?:\n(?:Repository|Project|Context|## |---|\n)|$)/i);
+  if (objMatch && objMatch[1].trim()) return objMatch[1].trim();
+  const markerIdx = raw.search(/\n(?:##\s+Context|Project Manager context|Task context slice|Active tracker)/i);
+  return markerIdx > 0 ? raw.slice(0, markerIdx) : raw;
+}
+
 export function assertBoundedDiscreteTask(task, controls = {}) {
   if (controls?.crossRepo || (Array.isArray(controls?.peerWorkspaces) && controls.peerWorkspaces.length > 0)) return;
-  const text = String(task || '');
+  const text = extractScopeCheckText(task);
   const mentioned = new Set((text.match(/\btr-plugin-[a-z0-9-]+\b/gi) || []).map(s => s.toLowerCase()));
   if (mentioned.size >= 2) {
     throw new Error(`Multi-repo batch rejected (${[...mentioned].join(', ')}): Metaharness jobs are capped at 1 repo / 1 bounded discrete objective per job (pass --peer-workspaces for an explicit cross-repo integration).`);

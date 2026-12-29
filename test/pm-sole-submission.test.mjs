@@ -20,6 +20,7 @@ import {
 } from '../src/jobs-service.mjs';
 import {
   archiveStaleWaitingQueue,
+  assertBoundedDiscreteTask,
   purgeOrphanStoreTmpFiles,
   verifyStoreEventChainIntegrity,
 } from '../src/usage-queue.mjs';
@@ -216,4 +217,18 @@ test('MH-PM-01: archiveStaleWaitingQueue archives waiting entries and preserves 
   const res = await archiveStaleWaitingQueue({ maxAgeMs: 0, reason: 'test archive' });
   assert.equal(res.ok, true);
   assert.equal(res.remainingWaiting, 0);
+});
+
+test('MH-PM-02: assertBoundedDiscreteTask checks PM Objective line without false-positiving on embedded 5-doc context', () => {
+  const pmBrief = [
+    'Project: PROJECT_MANAGER',
+    'Objective: PM-COMP-01: Verify package.json version without modifying tracked files.',
+    'Context:',
+    'PRD covers all repositories across Phase 1, Phase 2, Phase 3, and tr-plugin-git + tr-plugin-mesh.',
+  ].join('\n');
+  assert.doesNotThrow(() => assertBoundedDiscreteTask(pmBrief));
+  assert.throws(
+    () => assertBoundedDiscreteTask('Objective: Refactor all repositories across Phase 1, Phase 2, Phase 3.\nContext: ok'),
+    /Unbounded multi-phase/i,
+  );
 });
