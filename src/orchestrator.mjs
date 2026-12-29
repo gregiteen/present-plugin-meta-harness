@@ -1072,8 +1072,27 @@ async function runOrchestration(goal, options, save = async () => {}) {
     } catch { /* non-fatal */ }
   }
 
-  // A hold resumes by itself, so only work that needs a person raises the alert.
-  if (!options.lesson && failed.some(r => !r.skipped && !r.recoverable) && options.notify !== false) {
+  const isPmManaged = Boolean(options.pmRunId || /^Project Manager [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(options.title || '')));
+  if ((isPmManaged || options.orchestrationId) && process.env.TR_META_HARNESS_TEST_MODE !== '1') {
+    const pmStatus = allOk ? 'completed' : pending.length ? 'held' : 'failed';
+    const pmSummary = allOk
+      ? `Completed ${results.length}/${results.length} subtasks.`
+      : failed.map(f => `${f.title}: ${f.error}`).join('; ').slice(0, 380);
+    try {
+      const { notifyProjectManagerTerminal } = await import('./analytics.mjs');
+      await notifyProjectManagerTerminal({
+        jobId: options.orchestrationId || null,
+        pmRunId: options.pmRunId || null,
+        status: pmStatus,
+        summary: pmSummary,
+        needsHuman: Boolean(!allOk && !pending.length && blocked.length > 0),
+        cwd: options.cwd || process.cwd(),
+      });
+    } catch { /* Project Manager 1-min supervisor reconciles if callback drops */ }
+  }
+
+  // Only non-PM runs that require a person raise direct Metaharness alerts; PM owns all PM-run alerts.
+  if (!isPmManaged && !options.lesson && failed.some(r => !r.skipped && !r.recoverable) && options.notify !== false) {
     try {
       await notifyAlert({
         title: `Metaharness Orchestrator: ${failed.length} subtask(s) need attention`,

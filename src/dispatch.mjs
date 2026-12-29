@@ -263,16 +263,46 @@ export async function dispatchWithReceipt(request, { dispatchFn, reviewFn, node 
   // A finished run keeps its result: the worktree and any cost are real even when bookkeeping fails.
   let receipt, receiptError;
   try {
+    const ct = result.contextTelemetry || {};
+    const usg = result.usage || {};
+    const inferredRepo = request.repo || (request.contextCwd || request.cwd ? path.basename(path.resolve(request.contextCwd || request.cwd)) : null);
+    const inferredPmRunId = request.pmRunId || process.env.TR_PM_RUN_ID || null;
+    const inTok = ct.inputTokens ?? usg.inputTokens ?? undefined;
+    const cachedTok = ct.cachedInputTokens ?? usg.cachedInputTokens ?? undefined;
+    const outTok = ct.outputTokens ?? usg.outputTokens ?? undefined;
+    const reasonTok = ct.reasoningTokens ?? usg.reasoningTokens ?? undefined;
+    const totTok = ct.totalTokens ?? ((Number.isSafeInteger(inTok) || Number.isSafeInteger(outTok)) ? (Number(inTok || 0) + Number(outTok || 0)) : undefined);
+
     receipt = await record({
-    harness: request.agent, role, node, task: request.contextTask || request.prompt, complexityScore,
-    sessionId: result.sessionId, jobId: request.jobId ?? retryId,
+      harness: request.agent, role, node, task: request.contextTask || request.prompt, complexityScore,
+      sessionId: result.sessionId, jobId: request.jobId ?? retryId,
+      ...(inferredPmRunId ? { pmRunId: String(inferredPmRunId) } : {}),
+      ...(inferredRepo ? { repo: String(inferredRepo) } : {}),
+      ...(request.project ? { project: String(request.project) } : {}),
+      ...(request.taskId ? { taskId: String(request.taskId) } : {}),
       billingMode,
-    model: result.model ?? request.model ?? null, exitCode: result.exitCode ?? null, finishedReason: result.finishedReason ?? null,
-    ...(selected ? { selection: selected } : {}),
+      model: result.model ?? request.model ?? null, exitCode: result.exitCode ?? null, finishedReason: result.finishedReason ?? null,
+      ...(selected ? { selection: selected } : {}),
+      ...(inTok !== undefined ? { inputTokens: inTok } : {}),
+      ...(cachedTok !== undefined ? { cachedInputTokens: cachedTok } : {}),
+      ...(outTok !== undefined ? { outputTokens: outTok } : {}),
+      ...(reasonTok !== undefined ? { reasoningTokens: reasonTok } : {}),
+      ...(totTok !== undefined ? { totalTokens: totTok } : {}),
+      ...(ct.peakContextTokens !== undefined ? { peakContextTokens: ct.peakContextTokens } : {}),
+      ...(ct.presentContextTokens !== undefined ? { presentContextTokens: ct.presentContextTokens } : {}),
+      ...(ct.duplicateContextTokens !== undefined ? { duplicateContextTokens: ct.duplicateContextTokens } : {}),
+      ...(Array.isArray(ct.contextSlices) && ct.contextSlices.length ? { contextSlices: ct.contextSlices } : {}),
+      ...(Array.isArray(ct.deadContextSlices) && ct.deadContextSlices.length ? { deadContextSlices: ct.deadContextSlices } : {}),
+      ...(ct.stageDurationsMs ? { stageDurationsMs: ct.stageDurationsMs } : {}),
       tools: result.toolResults,
-    success: result.ok === true, durationMs, failureKind: result.ok ? null : result.failureKind || 'agent',
-    error: result.ok ? null : result.error, resetsAt: result.resetsAt, escalatedFrom,
+      success: result.ok === true, durationMs, failureKind: result.ok ? null : result.failureKind || 'agent',
+      error: result.ok ? null : result.error, resetsAt: result.resetsAt, escalatedFrom,
     });
+    if (receipt && process.env.TR_META_HARNESS_TEST_MODE !== '1' && record === recordRunReceipt) {
+      import('./analytics.mjs')
+        .then(m => m.syncLearningsToProjectManager([receipt], { cwd: request.cwd || process.cwd() }))
+        .catch(() => {});
+    }
   } catch (error) { receiptError = String(error?.message || error); }
   return { ...result, durationMs, ...(billingMode ? { billingMode } : {}), ...(receipt?.id ? { receiptId: receipt.id } : {}), ...(receiptError ? { receiptError } : {}) };
 }

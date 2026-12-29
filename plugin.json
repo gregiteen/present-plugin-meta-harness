@@ -1,7 +1,7 @@
 {
   "id": "meta-harness",
   "name": "Metaharness",
-  "version": "0.5.84",
+  "version": "0.5.85",
   "license": "MIT",
   "description": "Discover, configure, document, track, and run coding agent harnesses through Present across mesh nodes.",
   "configuration": {
@@ -2376,6 +2376,39 @@
           }
         ],
         "timeout_ms": 600000
+      },
+      {
+        "name": "analytics",
+        "description": "Read per-run Context Loading Graphs, token burn velocity, dead-context slice detection, stage latency funnels, and sync empirical learnings to Project Manager",
+        "effect": "read",
+        "output": "json",
+        "args": [
+          {
+            "name": "job",
+            "flag": "--job",
+            "type": "string",
+            "label": "Specific Metaharness job ID for Context Loading Graph inspection"
+          },
+          {
+            "name": "repo",
+            "flag": "--repo",
+            "type": "string",
+            "label": "Filter analytics to one repository"
+          },
+          {
+            "name": "windowDays",
+            "flag": "--window-days",
+            "type": "number",
+            "label": "Rolling analytics window in days (default 14)"
+          },
+          {
+            "name": "syncPm",
+            "flag": "--sync-pm",
+            "type": "boolean",
+            "label": "Push empirical Metaharness receipts into Project Manager learnings store"
+          }
+        ],
+        "timeout_ms": 60000
       }
     ]
   },

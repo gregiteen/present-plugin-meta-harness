@@ -1,7 +1,7 @@
 ---
 name: meta-harness
 description: Discover, route, coordinate, review and run coding agent harnesses through Present across mesh nodes.
-version: 0.5.84
+version: 0.5.85
 repo_scoped: false
 ---
 
@@ -145,6 +145,7 @@ capsule. The reasoning allowance, one-turn limit and usage controls still apply.
 - `usage-auth-rearm --ids <comma-separated-parent-ids> --fingerprint <preview-fingerprint>`: revalidate and arm the approved original parents in the existing queue. Start with a verified installed planner and choose each batch using current capacity and active claims.
 - `agent-user [<name>|--clear]`: the non-root user Claude runs as when Metaharness runs as root on Linux.
 - `docs-ensure [--agent <id>]`, `docs-sources`, `docs-read --agent <id> --url <url>`: refresh missing documentation, list approved sources, read cached pages.
+- `analytics [--job <id>] [--repo <name>] [--window-days <days>] [--sync-pm] --json`: inspect per-run Context Loading Graphs (context slices, cumulative tokens, prompt-cache hit ratio, duplicate waste, stage durations) or aggregate fleet token burn velocity, dead-context slices, and empirical model leaderboards, optionally pushing learnings into Project Manager with `--sync-pm`.
 
 Other options: `watch --tail <n>`; `reply|approve|interrupt|goal --local-delivery` (set by remote delivery, not by hand); `learn --void <id> --reason <text>`; `alerts check --threshold <percent>`; `threads --title --summary --status --platform --branch`; `review --allow-unknown-auth`; `coordinate --allow-unknown-auth`; `router-benchmark --core-root <path> --allow-catalog-change`.
 

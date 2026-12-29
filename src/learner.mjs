@@ -31,6 +31,7 @@ export async function voidReceipts({ ids = [], reason = '' } = {}) {
 
 export async function recordRunReceipt(receipt = {}) {
   if (!receipt.harness) throw new Error('A run receipt must name its harness');
+  const intOrUndef = v => (Number.isSafeInteger(v) && v >= 0 ? v : undefined);
   const entry = {
     id: receipt.id || `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     timestamp: new Date().toISOString(),
@@ -44,12 +45,37 @@ export async function recordRunReceipt(receipt = {}) {
     node: receipt.node || 'local',
     ...(typeof receipt.sessionId === 'string' && receipt.sessionId ? { sessionId: receipt.sessionId } : {}),
     ...(typeof receipt.jobId === 'string' && receipt.jobId ? { jobId: receipt.jobId } : {}),
+    ...(typeof receipt.pmRunId === 'string' && receipt.pmRunId ? { pmRunId: receipt.pmRunId } : {}),
+    ...(typeof receipt.repo === 'string' && receipt.repo ? { repo: receipt.repo } : {}),
+    ...(typeof receipt.project === 'string' && receipt.project ? { project: receipt.project } : {}),
+    ...(typeof receipt.taskId === 'string' && receipt.taskId ? { taskId: receipt.taskId } : {}),
     task: String(receipt.task || '').slice(0, 300),
     complexityScore: receipt.complexityScore ?? null,
     success: receipt.success === true,
     durationMs: receipt.durationMs || 0,
     failureKind: receipt.failureKind || null,
     ...(receipt.billingMode ? { billingMode: receipt.billingMode } : {}),
+    ...(intOrUndef(receipt.inputTokens) !== undefined ? { inputTokens: intOrUndef(receipt.inputTokens) } : {}),
+    ...(intOrUndef(receipt.cachedInputTokens) !== undefined ? { cachedInputTokens: intOrUndef(receipt.cachedInputTokens) } : {}),
+    ...(intOrUndef(receipt.outputTokens) !== undefined ? { outputTokens: intOrUndef(receipt.outputTokens) } : {}),
+    ...(intOrUndef(receipt.reasoningTokens) !== undefined ? { reasoningTokens: intOrUndef(receipt.reasoningTokens) } : {}),
+    ...(intOrUndef(receipt.totalTokens) !== undefined ? { totalTokens: intOrUndef(receipt.totalTokens) } : {}),
+    ...(intOrUndef(receipt.peakContextTokens) !== undefined ? { peakContextTokens: intOrUndef(receipt.peakContextTokens) } : {}),
+    ...(intOrUndef(receipt.presentContextTokens) !== undefined ? { presentContextTokens: intOrUndef(receipt.presentContextTokens) } : {}),
+    ...(intOrUndef(receipt.duplicateContextTokens) !== undefined ? { duplicateContextTokens: intOrUndef(receipt.duplicateContextTokens) } : {}),
+    ...(Array.isArray(receipt.contextSlices) && receipt.contextSlices.length ? {
+      contextSlices: receipt.contextSlices.slice(0, 32).map(s => ({
+        source: String(s.source || '').slice(0, 64),
+        label: String(s.label || '').slice(0, 120),
+        tokensAdded: intOrUndef(s.tokensAdded) ?? 0,
+        duplicateTokens: intOrUndef(s.duplicateTokens) ?? 0,
+        offsetMs: intOrUndef(s.offsetMs) ?? 0,
+      })),
+    } : {}),
+    ...(Array.isArray(receipt.deadContextSlices) && receipt.deadContextSlices.length ? {
+      deadContextSlices: receipt.deadContextSlices.slice(0, 16).map(s => String(s).slice(0, 80)),
+    } : {}),
+    ...(receipt.stageDurationsMs && typeof receipt.stageDurationsMs === 'object' ? { stageDurationsMs: receipt.stageDurationsMs } : {}),
     ...(Array.isArray(receipt.tools) && receipt.tools.length ? { tools: receipt.tools.map(({ tool, status, exitCode }) =>
       ({ tool, status, ...(Number.isInteger(exitCode) ? { exitCode } : {}) })) } : {}),
     error: receipt.error ? String(receipt.error).slice(0, 500) : null,

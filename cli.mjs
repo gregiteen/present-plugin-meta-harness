@@ -50,7 +50,7 @@ VALUE_FLAGS.push('--ids', '--fingerprint', '--resets-at');
 VALUE_FLAGS.push('--peer-workspaces', '--sandbox-workspace');
 VALUE_FLAGS.push('--root', '--repo', '--missing', '--land');
 VALUE_FLAGS.push('--set');
-VALUE_FLAGS.push('--priority', '--role', '--exclude-harnesses', '--limit', '--kind', '--urgency');
+VALUE_FLAGS.push('--priority', '--role', '--exclude-harnesses', '--limit', '--kind', '--urgency', '--job', '--window-days');
 const EVALUATION_FLAGS = ['--baseline', '--candidate', '--node', '--source', '--verify-node', '--verify-source'];
 VALUE_FLAGS.push(...EVALUATION_FLAGS.filter(flag => !VALUE_FLAGS.includes(flag)));
 const BOOLEAN_VALUES = ['true', 'false'];
@@ -1291,6 +1291,22 @@ async function runOperation(argv, { background = false, preparedDispatch, origin
     const request = preparedDispatch || dispatchRequest(readDispatchBody(args), controls(), value('--model'), { background });
     result = await runDispatch(request, { jobId: process.env.TR_METAHARNESS_JOB });
     if(!result.ok)process.exitCode=1;
+    }
+  }
+  else if (operation === 'analytics') {
+    const { buildAnalyticsSuite, buildJobContextGraph, syncLearningsToProjectManager } = await import('./src/analytics.mjs');
+    const targetJob = value('--job') || positional[0] || null;
+    if (targetJob && !has('--sync-pm')) {
+      result = buildJobContextGraph(targetJob);
+      if (!result.ok) process.exitCode = 1;
+    } else {
+      const windowDays = value('--window-days') ? Number(value('--window-days')) : 14;
+      const suite = await buildAnalyticsSuite({ repoFilter: value('--repo') || null, windowDays });
+      let pmSync = null;
+      if (has('--sync-pm')) {
+        pmSync = await syncLearningsToProjectManager(null, { cwd: process.cwd() });
+      }
+      result = pmSync ? { ...suite, pmSync } : suite;
     }
   }
   else if (operation === 'inspect') {

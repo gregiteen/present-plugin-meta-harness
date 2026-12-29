@@ -9,6 +9,7 @@ import { recordTestAlert } from './test-alerts.mjs';
 import { latestNativeCompletions, completionIdentity } from './execution-proof.mjs';
 import { brainDir, receiptsFile } from './paths.mjs';
 import { classifyFailure, parseResetTime, redactToolText } from './failure-classification.mjs';
+import { createContextTracker } from './context-telemetry.mjs';
 export { classifyFailure, parseResetTime, redactToolText } from './failure-classification.mjs';
 
 /** These adapters can be told not to write. Any other runs read-only work only inside a disposable checkout. */
@@ -1188,7 +1189,17 @@ async function dispatchAgentInWorkspace(request, adapter, { probe = runProcess, 
   fs.writeFileSync(progressFile.replace('.events.jsonl', '.session.json'), snapshot, { mode: 0o600 });
   if (ownerProgress) fs.writeFileSync(ownerFile.replace('.events.jsonl', '.session.json'), snapshot, { mode: 0o600 });
   let parsed;
-  const launchEnv = { ...harnessEnvironment(env), ...credentials, ...modelEnv, TR_META_HARNESS_RUN: '1' };
+  const resolvedJobId = ownerId || path.basename(progressFile, '.events.jsonl');
+  const resolvedPmRunId = request.pmRunId || env.TR_PM_RUN_ID || null;
+  const launchEnv = {
+    ...harnessEnvironment(env),
+    ...credentials,
+    ...modelEnv,
+    TR_META_HARNESS_RUN: '1',
+    TR_METAHARNESS_JOB: resolvedJobId,
+    TR_METAHARNESS_EVENTS_FILE: ownerFile,
+    ...(resolvedPmRunId ? { TR_PM_RUN_ID: String(resolvedPmRunId) } : {}),
+  };
   if (adapter.id === 'agy') launchEnv.AGY_CLI_DISABLE_AUTO_UPDATE = 'true';
   if (adapter.id === 'claude' && request.strictPlanner) launchEnv.CLAUDE_CODE_EFFORT_LEVEL = request.effort;
   // A plan run must have no key or project to fall back on.
@@ -1200,8 +1211,11 @@ async function dispatchAgentInWorkspace(request, adapter, { probe = runProcess, 
     // ACLs retain root ownership. Git otherwise refuses this intentionally shared checkout.
     Object.assign(launchEnv, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: fs.realpathSync(request.cwd) });
   }
+  const runStartedMs = Date.now();
+  const contextTracker = createContextTracker({ startedAtMs: runStartedMs });
   const frames = [];
   const captureFrame = frame => {
+    contextTracker.observeFrame(adapter.id, frame, liveProgress);
     if (frames.length >= 80) return;
     if (adapter.id === 'claude') {
       const content = claudeToolBlocks(frame);
@@ -1243,7 +1257,13 @@ async function dispatchAgentInWorkspace(request, adapter, { probe = runProcess, 
       delete parsed.execution;
     }
   } catch (error) { parsed = { ok: false, error: error.message, failureKind: error.failureKind || 'agent' }; }
-  finally { progress.close(parsed); ownerProgress?.close(parsed); }
+  finally {
+    try {
+      parsed.contextTelemetry = contextTracker.finalize({ finishedAtMs: Date.now(), parsedUsage: parsed?.usage || null });
+    } catch { /* non-fatal */ }
+    progress.close(parsed);
+    ownerProgress?.close(parsed);
+  }
   return { agent: adapter.id, ...parsed, progressFile, statusFile: progress.statusFile,
     ...(request.ephemeral === true ? { ephemeral: true } : {}),
     sessionId: parsed.sessionId || progress.status().session_id,
@@ -1435,7 +1455,16 @@ export function createProgress({ file, harness, watchdog = true, stallMs = STALL
       if (!entry) return;
       if (entry.session || entry.sessionId) status.session_id = entry.session || entry.sessionId;
       if (entry.capabilities) status.capabilities = entry.capabilities;
-      if (entry.kind === 'usage') status.usage = { ...entry };
+      if (entry.kind === 'usage' || entry.kind === 'llm-usage') status.usage = { ...(status.usage || {}), ...entry };
+      if (entry.kind === 'context-load') {
+        const prev = status.context || { cumulativeContextTokens: 0, duplicateContextTokens: 0, slicesCount: 0 };
+        status.context = {
+          cumulativeContextTokens: entry.cumulativeContextTokens ?? (prev.cumulativeContextTokens + (entry.tokensAdded || 0)),
+          duplicateContextTokens: prev.duplicateContextTokens + (entry.duplicateTokens || 0),
+          slicesCount: prev.slicesCount + 1,
+          lastSlice: entry.label || entry.source || null,
+        };
+      }
       if (entry.kind === 'session') status.cwd = entry.cwd || status.cwd;
       if (entry.kind === 'step-start') { status.in_progress += 1; status.step_started_at = new Date(now()).toISOString(); }
       if (entry.kind === 'step-end') { status.in_progress = Math.max(0, status.in_progress - 1); if (!status.in_progress) status.step_started_at = null; }
@@ -1455,7 +1484,7 @@ export function createProgress({ file, harness, watchdog = true, stallMs = STALL
       // session snapshot when the CLI writes the terminal bookkeeping record.
       try {
         const latest = JSON.parse(fs.readFileSync(statusFile, 'utf8'));
-        for (const key of ['session_id', 'capabilities', 'usage']) if (latest[key] != null) status[key] = latest[key];
+        for (const key of ['session_id', 'capabilities', 'usage', 'context']) if (latest[key] != null) status[key] = latest[key];
       } catch { /* no prior status */ }
       status.state = result.cancelled ? 'cancelled' : result.queued ? 'queued' : result.ok ? 'finished' : 'failed';
       status.in_progress = 0;

@@ -236,9 +236,68 @@ template.innerHTML = `
     }
     #save { border-color: var(--color-signal, #38bdf8); }
 
+    .ctx-graph-wrap {
+      margin-top: 6px;
+      padding: 10px;
+      border-radius: 7px;
+      background: rgba(8, 13, 26, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      display: grid;
+      gap: 8px;
+    }
+    .ctx-svg {
+      width: 100%;
+      height: auto;
+      max-height: 170px;
+      display: block;
+      background: rgba(15, 23, 42, 0.65);
+      border-radius: 6px;
+      border: 1px solid rgba(51, 65, 85, 0.7);
+    }
+    .ctx-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--color-muted, #94a3b8);
+    }
+    .ctx-swatch {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 2px;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .ctx-slices {
+      display: grid;
+      gap: 4px;
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .ctx-slice {
+      display: grid;
+      grid-template-columns: 52px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 7px;
+      border-radius: 5px;
+      background: rgba(30, 41, 59, 0.55);
+      border-inline-start: 3px solid #38bdf8;
+      font-size: 11.5px;
+    }
+    .ctx-slice.dup { border-inline-start-color: #ef4444; background: rgba(127, 29, 29, 0.22); }
+    .ctx-slice.dead { border-inline-start-color: #f59e0b; }
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
     @media (max-width: 560px) {
       .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .fields { grid-template-columns: 1fr; }
+      .analytics-grid { grid-template-columns: 1fr; }
     }
   </style>
 
@@ -304,11 +363,56 @@ template.innerHTML = `
 
     <nav class="tabs" role="tablist" aria-label="Metaharness views">
       <button type="button" class="tab" role="tab" data-tab="fleet" aria-selected="true">Fleet</button>
+      <button type="button" class="tab" role="tab" data-tab="analytics" aria-selected="false">Analytics</button>
       <button type="button" class="tab" role="tab" data-tab="quotas" aria-selected="false">Quotas &amp; Mesh</button>
       <button type="button" class="tab" role="tab" data-tab="reasoning" aria-selected="false">Failover</button>
       <button type="button" class="tab" role="tab" data-tab="storage" aria-selected="false">Storage</button>
       <button type="button" class="tab" role="tab" data-tab="chat" aria-selected="false">Chat Default</button>
     </nav>
+
+    <!-- Analytics Tab -->
+    <div class="panel" data-panel="analytics" hidden>
+      <div class="row">
+        <span class="label" id="analytics-meta">Context Loading, Burn Velocity &amp; CTO Learnings (14d)</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="sm" id="sync-pm-learnings">Sync to Project Manager</button>
+          <button type="button" class="sm" id="load-analytics">Refresh analytics</button>
+        </div>
+      </div>
+      <div class="kpis" aria-label="Analytics summary">
+        <div class="kpi"><div class="label">Verified runs</div><div class="kpi-val" id="an-verified">—</div></div>
+        <div class="kpi"><div class="label">Tok / verified run</div><div class="kpi-val" id="an-tok-per-run">—</div></div>
+        <div class="kpi"><div class="label">Prompt cache hit</div><div class="kpi-val" id="an-cache-hit">—</div></div>
+        <div class="kpi"><div class="label">Duplicate waste</div><div class="kpi-val" id="an-dup-waste">—</div></div>
+      </div>
+      <div class="analytics-grid">
+        <div class="card">
+          <h3>Allowance &amp; Burn Velocity</h3>
+          <div class="list" id="an-burn-list"><div class="subtle">Loading burn velocity…</div></div>
+        </div>
+        <div class="card">
+          <h3>Pipeline Stage Latencies (p50 / p95)</h3>
+          <div class="list" id="an-stages-list"><div class="subtle">Loading stage latencies…</div></div>
+        </div>
+      </div>
+      <div class="analytics-grid">
+        <div class="card">
+          <h3>Context Sources &amp; Dead-Slice Detector</h3>
+          <div class="list" id="an-context-list"><div class="subtle">Loading context slice efficiency…</div></div>
+        </div>
+        <div class="card">
+          <h3>Empirical Harness &amp; Model Leaderboard</h3>
+          <div class="list" id="an-leaderboard-list"><div class="subtle">Loading empirical scorecard…</div></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row">
+          <h3>Recent Run Context Loading Graphs</h3>
+          <span class="subtle mono" id="an-graphs-count">Select any run to plot its Context Loading Graph</span>
+        </div>
+        <div class="list" id="an-graphs-list"><div class="subtle">No recorded event graphs yet.</div></div>
+      </div>
+    </div>
 
     <!-- Fleet Tab -->
     <div class="panel" data-panel="fleet">
@@ -430,14 +534,42 @@ function pctBar(percent) {
   return track;
 }
 
+function svgEl(tag, attrs = {}) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v !== undefined && v !== null) node.setAttribute(k, String(v));
+  }
+  return node;
+}
+
+function fmtTok(n) {
+  const v = Number(n || 0);
+  if (!Number.isFinite(v)) return '0';
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}k`;
+  return String(Math.round(v));
+}
+
+function fmtDur(ms) {
+  const v = Number(ms || 0);
+  if (!Number.isFinite(v) || v <= 0) return '0s';
+  if (v >= 60_000) return `${(v / 60_000).toFixed(1)}m`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}s`;
+  return `${Math.round(v)}ms`;
+}
+
 class MetaharnessHome extends HTMLElement {
   #target = null;
   #working = false;
   #quotaLoaded = false;
   #quotaLoading = false;
+  #analyticsLoaded = false;
+  #analyticsLoading = false;
   #sessionsLoading = false;
   #storageLoading = false;
   #sessionsTimer = null;
+  #expandedGraphs = new Set();
+  #graphStreams = new Map();
   #activeTab = 'fleet';
 
   constructor() {
@@ -446,6 +578,8 @@ class MetaharnessHome extends HTMLElement {
     this.#field('refresh').addEventListener('click', () => void this.load());
     this.#field('save').addEventListener('click', () => void this.#save());
     this.#field('load-quotas').addEventListener('click', () => void this.#loadQuotas());
+    this.#field('load-analytics').addEventListener('click', () => void this.#loadAnalytics());
+    this.#field('sync-pm-learnings').addEventListener('click', () => void this.#syncPmLearnings());
     this.#field('load-storage').addEventListener('click', () => void this.#loadStorage());
     this.#field('reload-sessions').addEventListener('click', () => void this.#loadSessions());
     this.#field('jump-quotas').addEventListener('click', () => this.#selectTab('quotas'));
@@ -467,6 +601,10 @@ class MetaharnessHome extends HTMLElement {
       clearInterval(this.#sessionsTimer);
       this.#sessionsTimer = null;
     }
+    for (const es of this.#graphStreams.values()) {
+      try { es.close(); } catch { /* ignore */ }
+    }
+    this.#graphStreams.clear();
   }
 
   #startAutoRefresh() {
@@ -490,6 +628,9 @@ class MetaharnessHome extends HTMLElement {
     }
     if (name === 'quotas' && !this.#quotaLoaded && !this.#quotaLoading) {
       void this.#loadQuotas();
+    }
+    if (name === 'analytics' && !this.#analyticsLoaded && !this.#analyticsLoading) {
+      void this.#loadAnalytics();
     }
   }
 
@@ -610,6 +751,193 @@ class MetaharnessHome extends HTMLElement {
     }
   }
 
+  #buildContextGraphNode(graph) {
+    if (!graph || graph.ok === false) {
+      return el('div', { class: 'ctx-graph-wrap' },
+        el('div', { class: 'subtle', text: graph?.error || 'Context Loading Graph unavailable for this run.' }),
+      );
+    }
+
+    const t = graph.totals || {};
+    const series = Array.isArray(graph.series) && graph.series.length ? graph.series : [{ offsetMs: 0, cumulativeContextTokens: 0, promptTokens: 0, cachedTokens: 0, outputTokens: 0 }];
+    const maxOffset = Math.max(1000, ...series.map(p => Number(p.offsetMs || 0)), Number(graph.elapsedMs || 0));
+    const maxY = Math.max(
+      Number(graph.budgetTarget || 7000),
+      Number(graph.maxTokens || 0),
+      ...series.map(p => Math.max(Number(p.cumulativeContextTokens || 0), Number(p.promptTokens || 0))),
+      1000,
+    );
+
+    const W = 520;
+    const H = 136;
+    const padL = 42;
+    const padR = 14;
+    const padT = 12;
+    const padB = 20;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const xFor = ms => padL + Math.min(1, Math.max(0, Number(ms || 0) / maxOffset)) * plotW;
+    const yFor = tok => padT + plotH - Math.min(1, Math.max(0, Number(tok || 0) / maxY)) * plotH;
+
+    const svg = svgEl('svg', { class: 'ctx-svg', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Context loading graph for ${graph.jobId}` });
+
+    // 7,000-token Stage 0 target guide
+    const budgetY = yFor(graph.budgetTarget || 7000);
+    svg.append(
+      svgEl('line', { x1: padL, y1: budgetY, x2: W - padR, y2: budgetY, stroke: 'rgba(245,158,11,0.45)', 'stroke-dasharray': '3,3', 'stroke-width': '1' }),
+      svgEl('text', { x: padL + 4, y: Math.max(10, budgetY - 3), fill: '#fbbf24', 'font-size': '9', 'font-family': 'ui-monospace, monospace' }),
+    );
+    svg.lastChild.textContent = `${fmtTok(graph.budgetTarget || 7000)} target`;
+
+    if (graph.maxTokens) {
+      const capY = yFor(graph.maxTokens);
+      const capLabel = svgEl('text', { x: W - padR - 64, y: Math.max(10, capY + 10), fill: '#f87171', 'font-size': '9', 'font-family': 'ui-monospace, monospace' });
+      capLabel.textContent = `${fmtTok(graph.maxTokens)} cap`;
+      svg.append(
+        svgEl('line', { x1: padL, y1: capY, x2: W - padR, y2: capY, stroke: 'rgba(239,68,68,0.55)', 'stroke-dasharray': '4,2', 'stroke-width': '1' }),
+        capLabel,
+      );
+    }
+
+    // Build stepped polyline for cumulative Present context tokens & prompt window
+    const stepPts = [];
+    const promptPts = [];
+    let prevX = xFor(0);
+    let prevCtxY = yFor(0);
+    let prevPromptY = yFor(0);
+    for (const pt of series) {
+      const cx = xFor(pt.offsetMs);
+      const cy = yFor(pt.cumulativeContextTokens || 0);
+      const py = yFor(Math.max(pt.promptTokens || 0, pt.cumulativeContextTokens || 0));
+      stepPts.push(`${cx.toFixed(1)},${prevCtxY.toFixed(1)}`, `${cx.toFixed(1)},${cy.toFixed(1)}`);
+      promptPts.push(`${cx.toFixed(1)},${prevPromptY.toFixed(1)}`, `${cx.toFixed(1)},${py.toFixed(1)}`);
+      prevX = cx;
+      prevCtxY = cy;
+      prevPromptY = py;
+    }
+    const endX = xFor(maxOffset);
+    if (endX > prevX) {
+      stepPts.push(`${endX.toFixed(1)},${prevCtxY.toFixed(1)}`);
+      promptPts.push(`${endX.toFixed(1)},${prevPromptY.toFixed(1)}`);
+    }
+
+    const baseBottom = (padT + plotH).toFixed(1);
+    const areaPoints = [`${padL.toFixed(1)},${baseBottom}`, ...stepPts, `${endX.toFixed(1)},${baseBottom}`].join(' ');
+    svg.append(
+      svgEl('polygon', { points: areaPoints, fill: 'rgba(56,189,248,0.16)' }),
+      svgEl('polyline', { points: promptPts.join(' '), fill: 'none', stroke: '#34d399', 'stroke-width': '1.4', 'stroke-opacity': '0.8' }),
+      svgEl('polyline', { points: stepPts.join(' '), fill: 'none', stroke: '#38bdf8', 'stroke-width': '2' }),
+    );
+
+    for (const sl of (graph.slices || [])) {
+      const sx = xFor(sl.offsetMs);
+      const sy = yFor(sl.cumulativeContextTokens);
+      const color = sl.isDuplicate ? '#ef4444' : sl.isDead ? '#f59e0b' : '#38bdf8';
+      const dot = svgEl('circle', { cx: sx.toFixed(1), cy: sy.toFixed(1), r: '3.2', fill: color, stroke: '#0c1427', 'stroke-width': '1' });
+      const title = svgEl('title');
+      title.textContent = `${sl.label} (+${fmtTok(sl.tokensAdded)} tok @ ${fmtDur(sl.offsetMs)})`;
+      dot.append(title);
+      svg.append(dot);
+    }
+
+    const yTopTxt = svgEl('text', { x: '4', y: String(padT + 7), fill: '#94a3b8', 'font-size': '9', 'font-family': 'ui-monospace, monospace' });
+    yTopTxt.textContent = fmtTok(maxY);
+    const yZeroTxt = svgEl('text', { x: '12', y: String(padT + plotH), fill: '#94a3b8', 'font-size': '9', 'font-family': 'ui-monospace, monospace' });
+    yZeroTxt.textContent = '0';
+    const xEndTxt = svgEl('text', { x: String(W - padR - 34), y: String(H - 4), fill: '#94a3b8', 'font-size': '9', 'font-family': 'ui-monospace, monospace' });
+    xEndTxt.textContent = fmtDur(maxOffset);
+    svg.append(yTopTxt, yZeroTxt, xEndTxt);
+
+    const legend = el('div', { class: 'ctx-legend' },
+      el('span', {}, el('span', { class: 'ctx-swatch', style: 'background:#38bdf8' }), `Context ${fmtTok(t.presentContextTokens)} tok (${t.sliceCount || 0} slices)`),
+      el('span', {}, el('span', { class: 'ctx-swatch', style: 'background:#34d399' }), `Peak prompt ${fmtTok(t.peakPromptTokens)} · Cache ${t.cacheHitPercent || 0}%`),
+      el('span', {}, el('span', { class: 'ctx-swatch', style: 'background:#ef4444' }), `Dup waste ${fmtTok(t.duplicateContextTokens)} (${t.duplicateWastePercent || 0}%)`),
+    );
+
+    const slicesWrap = el('div', { class: 'ctx-slices' });
+    const slices = Array.isArray(graph.slices) ? graph.slices : [];
+    if (!slices.length) {
+      slicesWrap.append(el('div', { class: 'subtle', text: 'Waiting for first Present context load or turn telemetry…' }));
+    } else {
+      for (const sl of slices) {
+        const cls = `ctx-slice${sl.isDuplicate ? ' dup' : sl.isDead ? ' dead' : ''}`;
+        const badgeText = sl.isDuplicate
+          ? `+${fmtTok(sl.tokensAdded)} DUP`
+          : sl.isDead
+            ? `+${fmtTok(sl.tokensAdded)} UNUSED`
+            : `+${fmtTok(sl.tokensAdded)} tok`;
+        slicesWrap.append(
+          el('div', { class: cls },
+            el('span', { class: 'subtle mono', text: fmtDur(sl.offsetMs) }),
+            el('span', { text: sl.label }),
+            el('span', { class: `pill ${sl.isDuplicate ? 'err' : sl.isDead ? 'warn' : 'info'}`, text: badgeText }),
+          ),
+        );
+      }
+    }
+
+    const sd = graph.stageDurationsMs || {};
+    const stageStrip = el('div', { class: 'subtle mono', text: `Stages: preflight ${fmtDur(sd.preflight)} · coding ${fmtDur(sd.coding)} · gate ${fmtDur(sd.gate)} · deploy ${fmtDur(sd.deploy)}` });
+
+    return el('div', { class: 'ctx-graph-wrap' }, legend, svg, slicesWrap, stageStrip);
+  }
+
+  async #attachGraphView(jobId, mountNode, { live = false } = {}) {
+    mountNode.replaceChildren(el('div', { class: 'subtle mono', text: 'Loading Context Loading Graph…' }));
+    const refreshGraph = async () => {
+      try {
+        const data = await this.host.run('analytics', ['--job', String(jobId)]);
+        mountNode.replaceChildren(this.#buildContextGraphNode(data));
+      } catch {
+        mountNode.replaceChildren(el('div', { class: 'subtle', text: 'Could not load Context Loading Graph.' }));
+      }
+    };
+    await refreshGraph();
+
+    if (live && typeof EventSource === 'function' && !this.#graphStreams.has(jobId)) {
+      try {
+        const es = new EventSource(`/api/meta-harness/jobs/${encodeURIComponent(jobId)}/events`);
+        let debounce = null;
+        const schedule = () => {
+          if (debounce) return;
+          debounce = setTimeout(() => { debounce = null; void refreshGraph(); }, 800);
+        };
+        es.addEventListener('message', schedule);
+        es.addEventListener('event', schedule);
+        es.addEventListener('result', () => {
+          schedule();
+          es.close();
+          this.#graphStreams.delete(jobId);
+        });
+        es.onerror = () => {
+          es.close();
+          this.#graphStreams.delete(jobId);
+        };
+        this.#graphStreams.set(jobId, es);
+      } catch { /* fallback 5s session poll stays active */ }
+    }
+  }
+
+  #makeGraphToggle(jobId, mountNode, { live = false } = {}) {
+    const isOpen = this.#expandedGraphs.has(jobId);
+    const btn = el('button', { type: 'button', class: 'sm', text: isOpen ? 'Hide Graph' : 'Context Graph' });
+    if (isOpen) void this.#attachGraphView(jobId, mountNode, { live });
+    btn.addEventListener('click', () => {
+      if (this.#expandedGraphs.has(jobId)) {
+        this.#expandedGraphs.delete(jobId);
+        const es = this.#graphStreams.get(jobId);
+        if (es) { try { es.close(); } catch { /* ignore */ } this.#graphStreams.delete(jobId); }
+        mountNode.replaceChildren();
+        btn.textContent = 'Context Graph';
+      } else {
+        this.#expandedGraphs.add(jobId);
+        btn.textContent = 'Hide Graph';
+        void this.#attachGraphView(jobId, mountNode, { live });
+      }
+    });
+    return btn;
+  }
+
   #renderSessions(data) {
     const sessions = Array.isArray(data?.sessions) ? data.sessions : [];
     this.#field('kpi-sessions').textContent = String(sessions.length);
@@ -628,13 +956,15 @@ class MetaharnessHome extends HTMLElement {
       list.replaceChildren(el('div', { class: 'subtle', text: 'No active tasks running right now.' }));
     } else {
       list.replaceChildren(...sessions.map(s => {
-        const id = s.job || s.jobId || s.id || s.sessionId || 'unknown';
+        const id = String(s.job || s.jobId || s.id || s.sessionId || 'unknown');
+        const graphMount = el('div', {});
+        const graphBtn = this.#makeGraphToggle(id, graphMount, { live: true });
         const cancelBtn = el('button', { type: 'button', class: 'sm', text: 'Cancel' });
         cancelBtn.addEventListener('click', async () => {
           cancelBtn.disabled = true;
           cancelBtn.textContent = 'Cancelling…';
           try {
-            await this.host.run('cancel', [String(id)]);
+            await this.host.run('cancel', [id]);
             await this.#loadSessions();
           } catch {
             cancelBtn.disabled = false;
@@ -642,16 +972,17 @@ class MetaharnessHome extends HTMLElement {
           }
         });
 
-        const headline = s.title || s.task || `${s.agent || s.harness || 'harness'} · ${String(id)}`;
+        const headline = s.title || s.task || `${s.agent || s.harness || 'harness'} · ${id}`;
         const started = s.startedAt ? `Started ${new Date(s.startedAt).toLocaleTimeString()}` : '';
         const metaParts = [s.agent || s.harness || 'starting', s.repo, s.status || 'running', started].filter(Boolean);
 
         return el('div', { class: 'item' },
           el('div', { class: 'row' },
             el('strong', { text: headline }),
-            cancelBtn,
+            el('div', { style: 'display:flex;gap:6px;align-items:center' }, graphBtn, cancelBtn),
           ),
           el('div', { class: 'subtle mono', text: metaParts.join(' · ') }),
+          graphMount,
         );
       }));
     }
@@ -674,8 +1005,11 @@ class MetaharnessHome extends HTMLElement {
       const label = r.status === 'completed' ? 'Done' : r.status === 'cancelled' ? 'Cancelled' : 'Failed';
       const finished = r.finishedAt ? new Date(r.finishedAt).toLocaleTimeString() : '';
       const metaParts = [r.harness, r.repo, finished].filter(Boolean);
-
-      let actionNode = el('span', { class: `pill ${tone}`, text: label });
+      const graphMount = el('div', {});
+      const controls = [el('span', { class: `pill ${tone}`, text: label })];
+      if (r.job) {
+        controls.unshift(this.#makeGraphToggle(String(r.job), graphMount, { live: false }));
+      }
       if (r.canResume && r.job) {
         const resumeBtn = el('button', { type: 'button', class: 'sm', text: 'Resume' });
         resumeBtn.addEventListener('click', async () => {
@@ -689,18 +1023,151 @@ class MetaharnessHome extends HTMLElement {
             resumeBtn.textContent = 'Resume';
           }
         });
-        actionNode = el('div', { style: 'display:flex;align-items:center;gap:6px' }, actionNode, resumeBtn);
+        controls.push(resumeBtn);
       }
 
       return el('div', { class: 'item' },
         el('div', { class: 'row' },
           el('strong', { text: r.title || r.job }),
-          actionNode,
+          el('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' }, ...controls),
         ),
         el('div', { class: 'subtle mono', text: metaParts.join(' · ') }),
         r.error ? el('div', { class: 'subtle', 'data-error': true, text: r.error }) : null,
+        graphMount,
       );
     }));
+  }
+
+  #renderAnalytics(data) {
+    const sum = data?.summary || {};
+    this.#field('an-verified').textContent = `${sum.verifiedRuns ?? 0}/${sum.totalRuns ?? 0} (${sum.passRatePercent ?? 0}%)`;
+    this.#field('an-tok-per-run').textContent = fmtTok(sum.avgTokensPerVerifiedRun || 0);
+    this.#field('an-cache-hit').textContent = `${sum.cacheHitPercent ?? 0}%`;
+    this.#field('an-dup-waste').textContent = `${sum.duplicateWastePercent ?? 0}%`;
+
+    const bv = data?.burnVelocity || {};
+    const cw = bv.codexWindows || {};
+    const burnItems = [
+      el('div', { class: 'item' },
+        el('div', { class: 'row' }, el('strong', { text: '24h / 7d Token Burn' }), el('span', { class: 'mono', text: `${fmtTok(bv.tokensLast24h)} / ${fmtTok(bv.tokensLast7d)}` })),
+        el('div', { class: 'subtle mono', text: `Projected 7d pace: ${fmtTok(bv.projectedWeeklyTokens)} · Stage 0 median: ${fmtTok(sum.medianStage0Tokens)}` }),
+      ),
+    ];
+    if (typeof cw.weeklyUsedPercent === 'number' || typeof cw.fiveHourUsedPercent === 'number') {
+      const pct = typeof cw.weeklyUsedPercent === 'number' ? cw.weeklyUsedPercent : cw.fiveHourUsedPercent;
+      burnItems.push(el('div', { class: 'item' },
+        el('div', { class: 'row' }, el('strong', { text: 'Codex Plan Window' }), el('span', { class: 'mono', text: `5h ${cw.fiveHourUsedPercent ?? '—'}% · 7d ${cw.weeklyUsedPercent ?? '—'}%` })),
+        pctBar(pct),
+      ));
+    }
+    const wallKeys = Object.keys(bv.quotaWalls || {});
+    if (wallKeys.length) {
+      burnItems.push(el('div', { class: 'item' },
+        el('div', { class: 'row' }, el('strong', { text: 'Active Quota Walls' }), el('span', { class: 'pill warn', text: wallKeys.join(', ') })),
+      ));
+    }
+    this.#field('an-burn-list').replaceChildren(...burnItems);
+
+    const sl = data?.stageLatencies || {};
+    const stageRows = [
+      ['Preflight & Context', sl.preflightMs],
+      ['Agent Coding', sl.codingMs],
+      ['Code Quality Gates', sl.gateMs],
+      ['Deploy & Closeout', sl.deployMs],
+      ['End-to-End Run', sl.totalMs],
+    ].map(([label, val]) => el('div', { class: 'item' },
+      el('div', { class: 'row' },
+        el('strong', { text: label }),
+        el('span', { class: 'mono', text: `p50 ${fmtDur(val?.p50)} · p95 ${fmtDur(val?.p95)}` }),
+      ),
+    ));
+    this.#field('an-stages-list').replaceChildren(...stageRows);
+
+    const ce = data?.contextEfficiency || {};
+    const ctxRows = [];
+    for (const src of (ce.bySource || []).slice(0, 5)) {
+      ctxRows.push(el('div', { class: 'item' },
+        el('div', { class: 'row' },
+          el('strong', { text: src.source }),
+          el('span', { class: 'mono', text: `${src.loads}× · avg ${fmtTok(src.avgTokens)} · p95 ${fmtTok(src.p95Tokens)}` }),
+        ),
+        src.duplicateTokens > 0 ? el('div', { class: 'subtle', 'data-error': true, text: `Duplicate waste: ${fmtTok(src.duplicateTokens)} tok` }) : null,
+      ));
+    }
+    for (const dead of (ce.topDeadSlices || []).slice(0, 4)) {
+      ctxRows.push(el('div', { class: 'item' },
+        el('div', { class: 'row' },
+          el('strong', { text: `Unused slice: ${dead.slice}` }),
+          el('span', { class: 'pill warn', text: `${dead.count} run(s)` }),
+        ),
+      ));
+    }
+    this.#field('an-context-list').replaceChildren(...(ctxRows.length ? ctxRows : [el('div', { class: 'subtle', text: 'No context-slice telemetry recorded in window yet.' })]));
+
+    const lb = Array.isArray(data?.leaderboard) ? data.leaderboard : [];
+    this.#field('an-leaderboard-list').replaceChildren(...(lb.length ? lb.slice(0, 6).map(m => el('div', { class: 'item' },
+      el('div', { class: 'row' },
+        el('span', {}, el('strong', { text: m.harness }), el('span', { class: 'subtle mono', text: ` · ${m.model}` })),
+        el('span', { class: `pill ${m.firstPassRatePercent >= 70 ? 'ok' : m.firstPassRatePercent >= 40 ? 'warn' : 'err'}`, text: `${m.firstPassRatePercent}% (${m.passed}/${m.runs})` }),
+      ),
+      el('div', { class: 'subtle mono', text: `p50 ${fmtDur(m.avgDurationMs)} · ${fmtTok(m.avgTokens)} tok · quota walls ${m.quotaFailures}` }),
+    )) : [el('div', { class: 'subtle', text: 'No harness receipts in selected window.' })]));
+
+    const graphs = Array.isArray(data?.recentGraphs) ? data.recentGraphs : [];
+    this.#field('an-graphs-count').textContent = `${graphs.length} recorded event stream(s)`;
+    this.#field('an-graphs-list').replaceChildren(...(graphs.length ? graphs.slice(0, 8).map(g => {
+      const mount = el('div', {});
+      const toggle = this.#makeGraphToggle(String(g.jobId), mount, { live: g.state === 'running' });
+      return el('div', { class: 'item' },
+        el('div', { class: 'row' },
+          el('span', {}, el('strong', { text: g.repo ? `${g.repo} · ${g.jobId}` : g.jobId }), el('span', { class: 'subtle mono', text: ` (${g.harness || 'job'} · ${g.state})` })),
+          toggle,
+        ),
+        el('div', { class: 'subtle mono', text: `Context ${fmtTok(g.totals?.presentContextTokens)} tok · ${g.sliceCount || 0} slices · ${fmtDur(g.elapsedMs)}` }),
+        mount,
+      );
+    }) : [el('div', { class: 'subtle', text: 'No job event streams recorded on this node yet.' })]));
+
+    this.#field('analytics-meta').textContent = data?.generatedAt
+      ? `Observed ${new Date(data.generatedAt).toLocaleTimeString()} · ${data.windowDays || 14}d window`
+      : 'Context Loading, Burn Velocity & CTO Learnings';
+  }
+
+  async #loadAnalytics() {
+    if (this.#analyticsLoading) return;
+    this.#analyticsLoading = true;
+    const btn = this.#field('load-analytics');
+    btn.disabled = true;
+    btn.textContent = 'Loading…';
+    try {
+      const data = await this.host.run('analytics');
+      this.#analyticsLoaded = true;
+      this.#renderAnalytics(data);
+    } catch {
+      this.#field('analytics-meta').textContent = 'Could not read Metaharness analytics.';
+    } finally {
+      this.#analyticsLoading = false;
+      btn.disabled = false;
+      btn.textContent = 'Refresh analytics';
+    }
+  }
+
+  async #syncPmLearnings() {
+    const btn = this.#field('sync-pm-learnings');
+    btn.disabled = true;
+    btn.textContent = 'Syncing…';
+    try {
+      const data = await this.host.run('analytics', ['--sync-pm']);
+      this.#analyticsLoaded = true;
+      this.#renderAnalytics(data);
+      const synced = data?.pmSync?.syncedReceipts ?? 0;
+      this.#field('analytics-meta').textContent = `Synced ${synced} receipt(s) into Project Manager CTO Learnings · ${new Date().toLocaleTimeString()}`;
+    } catch {
+      this.#field('analytics-meta').textContent = 'Project Manager learnings sync failed.';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sync to Project Manager';
+    }
   }
 
   #renderQuotas(data) {
@@ -903,6 +1370,9 @@ class MetaharnessHome extends HTMLElement {
 
     if (this.#activeTab === 'quotas') {
       void this.#loadQuotas();
+    }
+    if (this.#activeTab === 'analytics') {
+      void this.#loadAnalytics();
     }
 
     this.#working = false;
