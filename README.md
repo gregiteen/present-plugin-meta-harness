@@ -2,7 +2,7 @@
 
 ## Quick start
 
-Run these commands with the installed Total Recall CLI. Check candidate retrieval and routing on the local checkout.
+Run these commands with the installed Present CLI. Check candidate retrieval and routing on the local checkout.
 
 ### First workflow
 
@@ -20,7 +20,7 @@ Start `total-recall meta-harness orchestrate "<task>" --execute --json` with the
 
 Executed routes and coordination runs return the final result by default. Use `--background` to explicitly detach and get a job ID.
 
-Run `total-recall meta-harness router-benchmark --json` from a Total Recall source checkout, or use `--core-root /path/to/total-recall` when running from another repository. Read the retrieval metrics, labels and readiness scenarios in the result. Omit `--save` to avoid creating a report record. This benchmark does not execute an agent or call a provider.
+Run `total-recall meta-harness router-benchmark --json` from a Present source checkout, or use `--core-root /path/to/total-recall` when running from another repository. Read the retrieval metrics, labels and readiness scenarios in the result. Omit `--save` to avoid creating a report record. This benchmark does not execute an agent or call a provider.
 
 Catalog entries describe adapters. Local binaries, authentication, quotas, and a completed run are separate evidence. Dispatch or route with `--execute` can create worktrees, invoke metered coding agents, and affect the destination repository.
 
@@ -46,7 +46,7 @@ identity, root ownership and exact pointer bytes, and rejects newly created nest
 git metadata. A refused commit preserves the checkout for recovery. Ownership is
 never changed. Git trusts only this checkout through the child process's runtime
 `safe.directory` setting. HOME, USER and LOGNAME select the account; Claude still
-receives its subscription token from Total Recall Auth.
+receives its subscription token from Present Auth.
 
 Claude's MCP server gets access to the job's inbox and events under the root
 brain, plus plugin source and Node. Operator questions and replies use those
@@ -58,7 +58,7 @@ launches retain their existing identity and configuration.
 `shortlistActions -> queryCliSemanticIndex` and owner `routeTask` separately.
 It reads the complete installed composable CLI library; no plugin tasks or
 provider calls run. `--k 20 --repeats 3 --catalog-samples 24` are defaults.
-Use `--core-root /absolute/core` to select one verified Total Recall source for both
+Use `--core-root /absolute/core` to select one verified Present source for both
 catalog CLI and retrieval imports. The library runs as `node <root>/bin/total-recall.mjs`;
 an installed runner cannot override the selection. `TR_PACKAGE_ROOT` remains the
 default host and may also be needed by the owner CLI storage imports at startup.
@@ -108,7 +108,7 @@ for `meta-harness`.
 
 `total-recall cli-agents setup` connects all nine native instruction surfaces.
 The declared setup operation also runs during daemon-owned plugin refresh.
-Every dispatched agent receives freshly assembled Total Recall task context and
+Every dispatched agent receives freshly assembled Present task context and
 a preflight receipt. The worker requires `ready: true`. Required rules can
 exceed the context target. Dispatch reuses capsule recommendations and,
 when missing, supplies up to three task-matched commands from
@@ -126,7 +126,7 @@ named file is meant to be absent. A writing dispatch is not checked.
 
 `docs-refresh`, `docs-ensure`, `docs-status`, `docs-read` and `docs-search` manage
 downloaded official documentation rather than a list of links. Content is hashed,
-bounded and refreshed after 24 hours. Maintenance uses the existing Total Recall
+bounded and refreshed after 24 hours. Maintenance uses the existing Present
 daemon's plugin task, attempting every stale adapter per run. Failed pages remain
 visible as failures and cannot certify complete coverage; successful cached
 content remains readable. `setup --node <recorded-node>` selects maintenance
@@ -136,11 +136,11 @@ on reachable, authenticated Mesh peers. Offline peers are checked again the next
 Metaharness installation that supports the fleet operation. Use `--dry-run` to preview the fleet, `--local-only`
 or `--agent <id>` to limit scope to this host, and `--receipt` to read the last saved fleet receipt on the runner.
 The updater uses each harness's own update command and records busy and externally managed installations.
-Hermes is asked first, because its update restarts the gateway. The Hermes and Cursor gates run through a launcher outside the Total Recall
-package, so an update of Total Recall cannot leave their fail-closed hooks without a command. Each maintenance step reports its failures. A failed
+Hermes is asked first, because its update restarts the gateway. The Hermes and Cursor gates run through a launcher outside the Present
+package, so an update of Present cannot leave their fail-closed hooks without a command. Each maintenance step reports its failures. A failed
 setup or gate install does not prevent documentation refresh for other harnesses.
 
-Standalone Total Recall owner for CLI-agent discovery and explicit mesh command execution. Install with `total-recall plugin install <path-or-private-git-url>`. Installation rebuilds the plugin inventory, CLI library and connected instruction surfaces. No model account is created or selected automatically.
+Standalone Present owner for CLI-agent discovery and explicit mesh command execution. Install with `total-recall plugin install <path-or-private-git-url>`. Installation rebuilds the plugin inventory, CLI library and connected instruction surfaces. No model account is created or selected automatically.
 
 ```sh
 total-recall cli-agents catalog --json
@@ -179,7 +179,7 @@ installed versions that cannot provide adoption evidence.
 }
 ```
 
-For remote nodes, supply `execution.cwd` as an explicit absolute workspace. `agent: "direct"` runs the actual installed Total Recall CLI without a model. A remote agent task enters the destination's installed Metaharness and records its receipt there. Remote access comes from recorded mesh entities and verified SSH configuration; unavailable nodes or binaries produce errors. Secrets are never accepted in an agent prompt. Existing account metadata is inspected without printing credentials or substituting provider API keys.
+For remote nodes, supply `execution.cwd` as an explicit absolute workspace. `agent: "direct"` runs the actual installed Present CLI without a model. A remote agent task enters the destination's installed Metaharness and records its receipt there. Remote access comes from recorded mesh entities and verified SSH configuration; unavailable nodes or binaries produce errors. Secrets are never accepted in an agent prompt. Existing account metadata is inspected without printing credentials or substituting provider API keys.
 
 The four permissions are strict boolean **command-effect admission controls**. They allow or deny the selected plugin command before dispatch. They are not a network policy or an OS sandbox for every action a model might propose. Supported adapter write modes are scoped through the vendor CLI; vendor approval and sandbox defaults stay enabled. The host's authenticated authorization still applies.
 
@@ -203,7 +203,7 @@ Run `total-recall harness dispatch codex "Run pwd and report the output" --json`
 
 For Claude Max, sign in on the execution host with `claude auth login --claudeai`. Check that Usage credits are off in the account's Usage settings. Pass `{"organization":"<orgId from claude auth status>","usageCreditsEnabled":false}` to `included-bind-claude-plan --stdin`. Metaharness prefers the bound plan and checks the native login on every turn. Keep Usage credits off on that account. Claude manages that switch and enforces the plan limits. [Claude's subscription and SDK billing](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
 
-Before using `included-bind-claude --stdin`, verify the Max credit grant, key hint and organization in Claude Console. Supply `keyName` (the Total Recall Auth entry), `organization`, the masked `keyHint`, `expiresAt`, `creditSource: "claude-max"`, `paidBalanceCents: 0` and false values for `autoReload`, `paymentMethod` and `invoiced`. The binding expires with the observed grant. Reverify after a key or billing change.
+Before using `included-bind-claude --stdin`, verify the Max credit grant, key hint and organization in Claude Console. Supply `keyName` (the Present Auth entry), `organization`, the masked `keyHint`, `expiresAt`, `creditSource: "claude-max"`, `paidBalanceCents: 0` and false values for `autoReload`, `paymentMethod` and `invoiced`. The binding expires with the observed grant. Reverify after a key or billing change.
 
 `usage-queue --json` lists deferred jobs. Use `usage-queue --summary --json` for a bounded, timestamped count and waiting-job preview. Use `usage-retry <id>` after the reported reset to run a replayable job through the same policy, or `usage-cancel <id>` to cancel it. Review a job marked `needsReview` in the original workspace before resubmitting it. A queued result has `queued: true` and a `queueId` and has not succeeded.
 
@@ -309,13 +309,13 @@ changed documentation URL invalidates old cache freshness.
 
 ## Hooks in each harness
 
-This plugin owns the adapter for each harness: how a hook call is read, how an answer is written, and where the hook is installed. Total Recall core owns the decision. It warns by default. `total-recall preflight mode` shows or changes that, and shows whether a warning can reach the agent in each harness.
+This plugin owns the adapter for each harness: how a hook call is read, how an answer is written, and where the hook is installed. Present core owns the decision. It warns by default. `total-recall preflight mode` shows or changes that, and shows whether a warning can reach the agent in each harness.
 
 `total-recall preflight install --all` installs the hook for every harness present, and maintenance repeats it. `preflight verify` reports `not wired` for Cline, which runs hooks only from plugin code that has not been built. OpenClaw also runs hooks only from plugin code, so this plugin ships one in `src/gate-adapters/openclaw-plugin/`. The installer copies it to `~/.openclaw/total-recall-gate`, registers it through OpenClaw's own CLI, and reloads it in the running gateway. A written file is not proof that a harness runs it, so check `preflight report` for decisions from a real session.
 
 Codex skips a new hook until you trust it in `/hooks`. Native subagents are never gated.
 
-See `docs/guides/preflight-gate.md` in Total Recall for the full table.
+See `docs/guides/preflight-gate.md` in Present for the full table.
 
 ## Verification status
 

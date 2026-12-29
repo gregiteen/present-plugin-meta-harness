@@ -1,6 +1,6 @@
 ---
 name: Metaharness
-description: A clear handoff from Total Recall's brain selection to the operator's chosen Chat harness.
+description: A clear handoff from Present's brain selection to the operator's chosen Chat harness.
 colors:
   canvas: '#0c1427'
   background: '{colors.canvas}'

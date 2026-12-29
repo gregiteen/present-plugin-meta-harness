@@ -1,7 +1,7 @@
 {
   "name": "tr-plugin-meta-harness",
   "version": "0.5.84",
-  "description": "Total Recall Metaharness plugin",
+  "description": "Present Metaharness plugin",
   "type": "module",
   "scripts": {
     "test": "node --import ./test/isolate.mjs --test --test-concurrency=2 test/*.test.mjs",

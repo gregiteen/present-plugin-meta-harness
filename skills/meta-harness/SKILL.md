@@ -1,6 +1,6 @@
 ---
 name: meta-harness
-description: Discover, route, coordinate, review and run coding agent harnesses through Total Recall across mesh nodes.
+description: Discover, route, coordinate, review and run coding agent harnesses through Present across mesh nodes.
 version: 0.5.84
 repo_scoped: false
 ---
@@ -21,7 +21,7 @@ Host load guides job placement. When local capacity refuses a standard orchestra
 
 The local capacity count verifies process ownership using the recorded start time. A reused PID neither consumes a worker slot nor receives the original job's cancellation.
 
-Every managed dispatch uses the shared Total Recall brain and CLI. A saved request with the old tools-off setting receives this baseline on retry. Tool approvals are automatic. The `lessonQueueMaxAgeHours` plugin setting controls waiting Lesson follow-up expiry from its original submission.
+Every managed dispatch uses the shared Present brain and CLI. A saved request with the old tools-off setting receives this baseline on retry. Tool approvals are automatic. The `lessonQueueMaxAgeHours` plugin setting controls waiting Lesson follow-up expiry from its original submission.
 
 ## Submit and own jobs through the orchestrator
 
@@ -73,7 +73,7 @@ Use `jobs:read` to list, read by exact ID, or subscribe to `/:id/events`. The li
 - `coordinate "<task>" --mode pipeline|council|race [--execute] [--gate] [--auto-review] [--allow-same-family] [--background]`: without `--execute` it only reports the plan and its blockers.
 - `decompose "<task>"`: the stages and which ready harness takes each.
 - `review [<git-range>] [--staged] [--author <id>] [--reviewer <id>] [--thread <id>]`: review by another model family. `NO_DIFF` means there was nothing to review.
-- `dispatch --stdin [--background]` accepts a JSON request with `agent`, `cwd` and `prompt`. Like any harness session, a dispatched job requires Total Recall task context with `ready: true`. The worker acknowledges preflight and reuses the capsule command list. If the list is absent and discovery is enabled, it takes up to three callable matches from `total-recall help "<task>" --json`. To discover more commands, use `total-recall help "<what you need>"` and then `total-recall <namespace> --help` for arguments. Keep whole CLI, plugin and composed-command inventories out of the job's context. Set `includedPlanOnly: true` to require a verified local subscription through dispatch and quota replay. These jobs receive rules-only context and the on-demand help directions and skip the initial command search. Local background callers can supply a unique 32-character lowercase hexadecimal `backgroundKey` to recover the same job receipt after an interrupted handoff. Before a read-only job starts, dispatch checks every repository file path the brief names. When the brief names commits, a tracked path must exist at a named commit or at its first parent; otherwise it must exist in the workspace or at `HEAD`. A missing path refuses the launch with `failureKind: brief` and `missingPaths`, and no agent runs. List the real files first (`total-recall git ls-tree -r --name-only <commit> -- <directory>`) and name only those. Set `allowMissingPaths: true` only when a named file is meant to be absent. A writing job is not checked, because it may create the files it names.
+- `dispatch --stdin [--background]` accepts a JSON request with `agent`, `cwd` and `prompt`. Like any harness session, a dispatched job requires Present task context with `ready: true`. The worker acknowledges preflight and reuses the capsule command list. If the list is absent and discovery is enabled, it takes up to three callable matches from `total-recall help "<task>" --json`. To discover more commands, use `total-recall help "<what you need>"` and then `total-recall <namespace> --help` for arguments. Keep whole CLI, plugin and composed-command inventories out of the job's context. Set `includedPlanOnly: true` to require a verified local subscription through dispatch and quota replay. These jobs receive rules-only context and the on-demand help directions and skip the initial command search. Local background callers can supply a unique 32-character lowercase hexadecimal `backgroundKey` to recover the same job receipt after an interrupted handoff. Before a read-only job starts, dispatch checks every repository file path the brief names. When the brief names commits, a tracked path must exist at a named commit or at its first parent; otherwise it must exist in the workspace or at `HEAD`. A missing path refuses the launch with `failureKind: brief` and `missingPaths`, and no agent runs. List the real files first (`total-recall git ls-tree -r --name-only <commit> -- <directory>`) and name only those. Set `allowMissingPaths: true` only when a named file is meant to be absent. A writing job is not checked, because it may create the files it names.
 - `cancel <job>`: stop a running local job by ID prefix or log path. Wait up to 60 seconds for its cancelled result. Finished and unknown jobs return an error. Use `watch <job>` to read progress.
 - `reply <job> "<text>"`: steer the running turn or answer its oldest question. `approve <job> <request> allow|deny` can settle a legacy permission request from an older release.
 - `caller-context [job] [--limit <n>] [--query <text>]`: read recent conversation context from the dispatching chat (live transcript when locally readable, otherwise dispatch-time snapshot).
@@ -113,7 +113,7 @@ whose process is still alive. Job records used by `watch`, `cancel`, `resume` an
 Managed Codex jobs save resumable history in the `metaharness-jobs` directory under
 the native Codex home, outside the interactive chat list. Use Metaharness `watch`,
 `resume` and `fork` for those jobs. Internal reasoning sessions remain ephemeral.
-Included-plan reasoning budgets reserve space for the full Total Recall startup
+Included-plan reasoning budgets reserve space for the full Present startup
 capsule. The reasoning allowance, one-turn limit and usage controls still apply.
 
 - `orchestrate "<task>" [--orchestrator <id>] [--execute] [--manual] [--auto-review] [--gate] [--allow-same-family] [--wait|--background]`: the required job submission command. The orchestrator assigns work and returns the verified result to Chat.

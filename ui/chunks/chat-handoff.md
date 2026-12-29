@@ -1,7 +1,7 @@
 ---
 type: ui-chunk:chunk
 title: Chat handoff
-description: Explain how Total Recall passes the selected brain IDs to a draft in the default Metaharness Chat destination.
+description: Explain how Present passes the selected brain IDs to a draft in the default Metaharness Chat destination.
 timestamp: '2026-11-08T04:00:00Z'
 plugin: meta-harness
 id: chat-handoff
@@ -22,5 +22,5 @@ data: ["chat-target:/configured", "chat-target:/harness/id", "chat-default:/conf
     <li>Open the default harness</li>
     <li>Review the draft</li>
   </ol>
-  <p style="margin:0;color:var(--color-muted,#94a3b8)">Chat keeps the same default as you switch brains. The draft carries the selected brain IDs so the harness can resolve them through Total Recall.</p>
+  <p style="margin:0;color:var(--color-muted,#94a3b8)">Chat keeps the same default as you switch brains. The draft carries the selected brain IDs so the harness can resolve them through Present.</p>
 </section>
