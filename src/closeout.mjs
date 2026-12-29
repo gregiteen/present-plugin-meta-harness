@@ -98,8 +98,8 @@ export function detectPresentPluginRelease(directory) {
 export async function publishPresentPluginRelease(directory, { id, version }, commit, {
   publish = false,
   run = runProcess,
-  bin = process.env.PRESENT_BIN || process.env.TOTAL_RECALL_BIN || 'present',
-  meshPeers = ['cloud.mesh.ultrachat.app', 'gregs-macbook-pro.mesh.ultrachat.app'],
+  bin = process.env.TOTAL_RECALL_BIN || process.env.PRESENT_BIN || 'present',
+  meshPeers = null,
   verifyMesh = true,
 } = {}) {
   if (!id || !version) throw new Error('Present plugin release requires id and version.');
@@ -112,15 +112,28 @@ export async function publishPresentPluginRelease(directory, { id, version }, co
     }
     return res.stdout || '';
   };
-  await execStep('audit-visibility', ['plugin-manager', 'audit-visibility', id, '--json']);
-  await execStep('audit-lifecycle', ['plugin-manager', 'audit-lifecycle', id, '--json']);
-  await execStep('publish', ['plugin-manager', 'publish', id, '--json']);
-  await execStep('share', ['plugin-manager', 'share', id, '--json']);
+  await execStep('audit-visibility', ['plugin-manager', 'audit-visibility', '--path', directory, '--json']);
+  await execStep('audit-lifecycle', ['plugin-manager', 'audit-lifecycle', '--path', directory, '--json']);
+  const previewOut = await execStep('publish-preview', ['plugin-manager', 'publish', '--path', directory, '--json']);
+  let previewRevision = null;
+  try { previewRevision = JSON.parse(previewOut)?.revision || null; } catch { /* ignore */ }
+  await execStep('publish', ['plugin-manager', 'publish', '--path', directory, ...(previewRevision ? ['--apply', previewRevision] : []), '--json']);
+  await execStep('share', ['plugin', 'share', id]);
   const localInfo = await execStep('plugin-info', ['plugin', 'info', id]);
   const localSha = localInfo.match(/sha256:\s*([a-f0-9]{64})/i)?.[1] || null;
+  let peers = Array.isArray(meshPeers) ? meshPeers : [];
+  if (verifyMesh && meshPeers === null) {
+    try {
+      const nodesOut = await execStep('mesh-nodes', ['mesh', 'nodes', '--json']);
+      const parsed = JSON.parse(nodesOut);
+      peers = (parsed?.nodes || [])
+        .filter(n => n && !n.self && n.online && n.access?.ssh_user)
+        .map(n => n.hostname);
+    } catch { peers = []; }
+  }
   const peerResults = [];
-  if (verifyMesh && Array.isArray(meshPeers) && meshPeers.length > 0) {
-    for (const peer of meshPeers) {
+  if (verifyMesh && peers.length > 0) {
+    for (const peer of peers) {
       const peerOut = await execStep(`mesh-sync:${peer}`, ['mesh', 'exec', peer, `present plugin update && present plugin info ${id}`, '--json']);
       const peerSha = peerOut.match(/sha256:\s*([a-f0-9]{64})/i)?.[1] || null;
       if (localSha && peerSha && peerSha !== localSha) {

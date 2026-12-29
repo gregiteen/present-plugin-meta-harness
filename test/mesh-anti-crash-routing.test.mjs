@@ -41,12 +41,12 @@ test('MH-PM-04: anti-crash memory health rejects >70% swap and protects Cloud 2.
   assert.equal(cloudHealthy.ok, true);
 });
 
-test('MH-PM-04: selectBestExecutionTarget ranks MacBook Pro ahead of swap-saturated Mac mini and tight Cloud', () => {
+test('MH-PM-04: selectBestExecutionTarget ranks healthy peer ahead of swap-saturated host and tight cloud node', () => {
   const now = new Date().toISOString();
   const baseLimits = { minDiskFreeBytes: 5 * GiB, maxLoadPerCore: 0.85, maxManagedJobs: 2 };
   const result = selectBestExecutionTarget([
     {
-      node: 'macmini.mesh.ultrachat.app',
+      node: 'node-a.example.mesh',
       capacity: {
         ok: true, verdict: 'admit', saturated: false, loadPerCore: 0.4, runningManagedJobs: 1,
         loadObservedAt: now, limits: baseLimits, disk: freshDisk(),
@@ -54,7 +54,8 @@ test('MH-PM-04: selectBestExecutionTarget ranks MacBook Pro ahead of swap-satura
       },
     },
     {
-      node: 'cloud.mesh.ultrachat.app',
+      node: 'cloud.example.mesh',
+      isCloud: true,
       capacity: {
         ok: true, verdict: 'admit', saturated: false, loadPerCore: 0.3, runningManagedJobs: 0,
         loadObservedAt: now, limits: baseLimits, disk: freshDisk(),
@@ -62,7 +63,7 @@ test('MH-PM-04: selectBestExecutionTarget ranks MacBook Pro ahead of swap-satura
       },
     },
     {
-      node: 'gregs-macbook-pro.mesh.ultrachat.app',
+      node: 'node-b.example.mesh',
       capacity: {
         ok: true, verdict: 'admit', saturated: false, loadPerCore: 0.2, runningManagedJobs: 0,
         loadObservedAt: now, limits: baseLimits, disk: freshDisk(),
@@ -71,7 +72,7 @@ test('MH-PM-04: selectBestExecutionTarget ranks MacBook Pro ahead of swap-satura
     },
   ]);
 
-  assert.equal(result.selected?.node, 'gregs-macbook-pro.mesh.ultrachat.app');
+  assert.equal(result.selected?.node, 'node-b.example.mesh');
   assert.equal(result.rejected.length, 2);
 });
 

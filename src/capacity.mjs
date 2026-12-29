@@ -62,7 +62,7 @@ export function canReserveCapacity(capacity) {
 export const CLOUD_DAEMON_RAM_RESERVE_BYTES = 2 * 1024 ** 3;
 export const MIN_AVAILABLE_RAM_BYTES = 1024 ** 3;
 export const MAX_SAFE_SWAP_PERCENT = 70;
-const CLOUD_HOST_IDS = new Set(['cloud', 'cloud.mesh.ultrachat.app', '100.64.0.1', 'portfolio-site']);
+const DEFAULT_CLOUD_ROLES = new Set(['cloud', 'server', 'daemon']);
 
 /** Evaluate optional System Monitor v2 memory/swap telemetry against anti-crash floors. */
 export function evaluateNodeMemoryHealth(capacity, {
@@ -100,16 +100,23 @@ export function scoreExecutionNode(capacity, { isCloud = false } = {}) {
   return Number((load * 2 + jobs * 0.75 + swapPenalty + ramPenalty + cloudBias).toFixed(4));
 }
 
-/** Select the healthiest execution node across Cloud, Mac mini, MacBook Pro, and Cloudroom. */
-export function selectBestExecutionTarget(nodes = [], { cloudHosts = CLOUD_HOST_IDS } = {}) {
-  const isCloudHost = node => cloudHosts instanceof Set
-    ? cloudHosts.has(String(node || '').toLowerCase())
-    : Array.isArray(cloudHosts) && cloudHosts.includes(String(node || '').toLowerCase());
+/** Select the healthiest execution node across online mesh compute nodes and Cloudroom. */
+export function selectBestExecutionTarget(nodes = [], { cloudHosts = null } = {}) {
+  const isCloudHost = entry => {
+    if (entry?.isCloud === true) return true;
+    if (entry?.role && DEFAULT_CLOUD_ROLES.has(String(entry.role).toLowerCase())) return true;
+    if (entry?.brainPort === 3900 || entry?.brain_port === 3900) return true;
+    const id = String(entry?.node || entry?.hostname || '').toLowerCase();
+    if (id === 'cloud' || id.startsWith('cloud.')) return true;
+    if (cloudHosts instanceof Set) return cloudHosts.has(id);
+    if (Array.isArray(cloudHosts)) return cloudHosts.map(h => String(h).toLowerCase()).includes(id);
+    return false;
+  };
   const ranked = [];
   const rejected = [];
   for (const entry of nodes) {
     const id = entry?.node || entry?.hostname || 'unknown';
-    const isCloud = entry?.isCloud === true || isCloudHost(id);
+    const isCloud = isCloudHost(entry);
     const capacity = entry?.capacity;
     const disk = capacity ? diskHoldReasons(capacity) : ['capacity-unavailable'];
     const mem = capacity ? evaluateNodeMemoryHealth(capacity, { isCloud }) : { ok: false, reasons: ['capacity-unavailable'] };

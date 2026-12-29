@@ -27,13 +27,16 @@ test('MH-PM-05: publishPresentPluginRelease executes audit-visibility, audit-lif
   const sha = 'a'.repeat(64);
   const res = await publishPresentPluginRelease('/tmp/plugin', { id: 'demo-plugin', version: '0.1.0' }, 'c'.repeat(40), {
     publish: true,
-    meshPeers: ['cloud.mesh.ultrachat.app', 'gregs-macbook-pro.mesh.ultrachat.app'],
+    meshPeers: ['cloud.example.mesh', 'peer-b.example.mesh'],
     run: async (_bin, args) => {
       steps.push(args.join(' '));
-      if (args[0] === 'plugin' || args[0] === 'mesh') {
+      if (args[0] === 'plugin' && args[1] === 'info') {
         return { exitCode: 0, stdout: `sha256: ${sha}\n`, stderr: '' };
       }
-      return { exitCode: 0, stdout: JSON.stringify({ ok: true }), stderr: '' };
+      if (args[0] === 'mesh') {
+        return { exitCode: 0, stdout: `sha256: ${sha}\n`, stderr: '' };
+      }
+      return { exitCode: 0, stdout: JSON.stringify({ ok: true, revision: 'f'.repeat(64) }), stderr: '' };
     },
   });
   assert.equal(res.verified, true);
@@ -41,21 +44,21 @@ test('MH-PM-05: publishPresentPluginRelease executes audit-visibility, audit-lif
   assert.equal(res.shared, true);
   assert.equal(res.meshSynced, true);
   assert.equal(res.peers.length, 2);
-  assert.ok(steps.some(s => s.includes('audit-visibility demo-plugin')));
-  assert.ok(steps.some(s => s.includes('audit-lifecycle demo-plugin')));
-  assert.ok(steps.some(s => s.includes('publish demo-plugin')));
-  assert.ok(steps.some(s => s.includes('share demo-plugin')));
+  assert.ok(steps.some(s => s.includes('audit-visibility --path /tmp/plugin')));
+  assert.ok(steps.some(s => s.includes('audit-lifecycle --path /tmp/plugin')));
+  assert.ok(steps.some(s => s.includes('publish --path /tmp/plugin --apply')));
+  assert.ok(steps.some(s => s.includes('plugin share demo-plugin')));
 });
 
 test('MH-PM-05: publishPresentPluginRelease fails when a mesh peer reports a mismatched sha256', async () => {
   await assert.rejects(
     publishPresentPluginRelease('/tmp/plugin', { id: 'demo-plugin', version: '0.1.0' }, 'c'.repeat(40), {
       publish: true,
-      meshPeers: ['cloud.mesh.ultrachat.app'],
+      meshPeers: ['cloud.example.mesh'],
       run: async (_bin, args) => {
-        if (args[0] === 'plugin') return { exitCode: 0, stdout: `sha256: ${'a'.repeat(64)}\n`, stderr: '' };
+        if (args[0] === 'plugin' && args[1] === 'info') return { exitCode: 0, stdout: `sha256: ${'a'.repeat(64)}\n`, stderr: '' };
         if (args[0] === 'mesh') return { exitCode: 0, stdout: `sha256: ${'b'.repeat(64)}\n`, stderr: '' };
-        return { exitCode: 0, stdout: JSON.stringify({ ok: true }), stderr: '' };
+        return { exitCode: 0, stdout: JSON.stringify({ ok: true, revision: 'f'.repeat(64) }), stderr: '' };
       },
     }),
     /digest mismatch/i,
