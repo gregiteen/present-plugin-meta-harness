@@ -1,7 +1,7 @@
 {
   "id": "meta-harness",
   "name": "Metaharness",
-  "version": "0.5.85",
+  "version": "0.5.86",
   "license": "MIT",
   "description": "Discover, configure, document, track, and run coding agent harnesses through Present across mesh nodes.",
   "configuration": {
@@ -100,55 +100,55 @@
     "owned_commands": [
       {
         "pattern": "claude\\s+[^;&|]*(-p|--print)\\b",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       },
       {
         "pattern": "codex\\s+exec\\b",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       },
       {
         "pattern": "agy\\s+[^;&|]*(-p|--print)\\b",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       },
       {
         "pattern": "cursor-agent\\s",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       },
       {
         "pattern": "dsh\\s+[^;&|]*--profile\\s+headless\\b",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       },
       {
         "pattern": "grok\\s+[^;&|]*-p\\b",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       },
       {
         "pattern": "pi\\s+[^;&|]*--print\\b",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       },
       {
         "pattern": "hermes\\s+chat\\b",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       },
       {
         "pattern": "openclaw\\s+agent\\b",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       },
       {
         "pattern": "aider\\s+[^;&|]*--message\\b",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       },
       {
         "pattern": "goose\\s+run\\b",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       },
       {
         "pattern": "cline\\s+task\\b",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       },
       {
         "pattern": "muse\\s+exec\\b",
-        "use": "total-recall meta-harness route \"<task>\" --execute --json"
+        "use": "present project-manager run --repo <repo> --objective \"<task>\" --execute"
       }
     ]
   },

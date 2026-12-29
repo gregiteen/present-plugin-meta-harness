@@ -8,7 +8,7 @@ import { forwardRemoteOperation } from './remote-operation.mjs';
 import { cancellationResult, createProgress } from './worker.mjs';
 import { jobPaths } from './control.mjs';
 import { validCloudroomWorkspace } from './configuration.mjs';
-import { diskHoldReasons } from './capacity.mjs';
+import { diskHoldReasons, evaluateNodeMemoryHealth, scoreExecutionNode } from './capacity.mjs';
 
 const unsupported = ['autoReview', 'gate', 'orchestrator', 'agent', 'model', 'allowUnknownAuth',
   'resultSchema', 'goal', 'maxTurns', 'maxTokens', 'maxBudgetUsd', 'questionTimeoutMs', 'timeoutMs'];
@@ -67,8 +67,17 @@ export function currentCapacity(capacity, now = Date.now()) {
     Number.isSafeInteger(capacity.runningManagedJobs) && capacity.runningManagedJobs >= 0;
 }
 
-export const admitsCapacity = capacity => currentCapacity(capacity) && !diskHoldReasons(capacity).length && capacity.verdict === 'admit' && capacity.saturated === false;
-export const compareCapacity = (a, b) => a.loadPerCore - b.loadPerCore || a.runningManagedJobs - b.runningManagedJobs;
+export const admitsCapacity = capacity => currentCapacity(capacity) && !diskHoldReasons(capacity).length &&
+  evaluateNodeMemoryHealth(capacity).ok && capacity.verdict === 'admit' && capacity.saturated === false;
+export const compareCapacity = (a, b) => {
+  const hasMem = Boolean(a?.memory || b?.memory);
+  if (hasMem) {
+    const sa = scoreExecutionNode(a);
+    const sb = scoreExecutionNode(b);
+    if (sa !== sb) return sa - sb;
+  }
+  return a.loadPerCore - b.loadPerCore || a.runningManagedJobs - b.runningManagedJobs;
+};
 
 async function destinationCapacity(target, mesh) {
   return target.self ? (await import('./capacity.mjs')).readCapacityStatus()

@@ -1136,3 +1136,107 @@ export async function retryIncludedJob(id, { dispatch, route, coordinate, orches
   if (updated.terminalFailure?.at === new Date(now).toISOString()) await notifyTerminalFailure(updated, notify);
   return { ...result, job: publicJob(updated), ...(claimed.replay.kind === 'coordinate' ? { usageJob: publicJob(updated) } : {}) };
 }
+
+/** Archive stale `waiting` queue entries so pre-restart backlogs cannot trigger a drain storm on activation. */
+export async function archiveStaleWaitingQueue({
+  maxAgeMs = 24 * 60 * 60_000,
+  reason = 'Pre-restart stale waiting queue archive',
+  now = Date.now(),
+  file,
+} = {}) {
+  const cutoff = maxAgeMs <= 0 ? Infinity : now - maxAgeMs;
+  const archivedAt = new Date(now).toISOString();
+  return mutateQueue(jobs => {
+    const archivedIds = [];
+    for (let i = 0; i < jobs.length; i += 1) {
+      const job = jobs[i];
+      if (job.status !== 'waiting') continue;
+      const queuedMs = Date.parse(job.finishedAt || job.queuedAt || 0);
+      if (maxAgeMs <= 0 || !Number.isFinite(queuedMs) || queuedMs <= cutoff) {
+        jobs[i] = {
+          ...job,
+          status: 'cancelled',
+          ownerPid: null,
+          canRetry: false,
+          needsReview: false,
+          hostCapacityPending: false,
+          replay: null,
+          nextRetryAt: null,
+          lastError: reason,
+          finishedAt: archivedAt,
+        };
+        archivedIds.push(job.id);
+      }
+    }
+    const remainingWaiting = jobs.filter(row => row.status === 'waiting').length;
+    return { ok: true, archived: archivedIds.length, archivedIds, remainingWaiting, total: jobs.length };
+  }, file, res => res.archived > 0);
+}
+
+function collectTmpFiles(rootDir, out = []) {
+  if (!fs.existsSync(rootDir)) return out;
+  for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+    const full = path.join(rootDir, entry.name);
+    if (entry.isDirectory()) collectTmpFiles(full, out);
+    else if (entry.isFile() && entry.name.endsWith('.tmp')) out.push(full);
+  }
+  return out;
+}
+
+/** Purge orphan SSSS temporary files older than `minAgeMs`. */
+export function purgeOrphanStoreTmpFiles(baseDir = configDir(), { dryRun = false, minAgeMs = 60_000, now = Date.now() } = {}) {
+  const ssssDir = path.join(baseDir, '.ssss');
+  const found = collectTmpFiles(ssssDir);
+  const removed = [];
+  for (const file of found) {
+    try {
+      const stat = fs.statSync(file);
+      if (now - stat.mtimeMs < minAgeMs) continue;
+      if (!dryRun) fs.unlinkSync(file);
+      removed.push(file);
+    } catch { /* file vanished concurrently */ }
+  }
+  return { ok: true, ssssDir, found: found.length, removed: removed.length, removedFiles: removed, dryRun };
+}
+
+/** Verify SSSS `.events` JSONL tail integrity and orphan `.tmp` cleanliness before launch. */
+export function verifyStoreEventChainIntegrity(baseDir = configDir()) {
+  const ssssDir = path.join(baseDir, '.ssss');
+  const eventsDir = path.join(ssssDir, '.events');
+  const corruptFiles = [];
+  let checkedFiles = 0;
+  if (fs.existsSync(eventsDir)) {
+    for (const entry of fs.readdirSync(eventsDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue;
+      checkedFiles += 1;
+      const full = path.join(eventsDir, entry.name);
+      try {
+        const raw = fs.readFileSync(full, 'utf8');
+        const lines = raw.split(/\r?\n/).filter(line => line.trim().length > 0);
+        if (lines.length === 0) continue;
+        // Validate the tail window (last 10 records) for truncation, malformed JSON, and prev_hash chain continuity.
+        const tail = lines.slice(-10);
+        let prevHash = null;
+        for (let idx = 0; idx < tail.length; idx += 1) {
+          const parsed = JSON.parse(tail[idx]);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new Error('Non-object JSONL event record');
+          }
+          if (idx > 0 && prevHash && typeof parsed.prev_hash === 'string' && parsed.prev_hash !== prevHash) {
+            throw new Error(`Event chain prev_hash mismatch (${parsed.prev_hash} !== ${prevHash})`);
+          }
+          if (typeof parsed.hash === 'string') prevHash = parsed.hash;
+        }
+      } catch (error) {
+        corruptFiles.push({ file: full, error: error.message });
+      }
+    }
+  }
+  const orphanTmpFiles = collectTmpFiles(ssssDir);
+  return {
+    ok: corruptFiles.length === 0,
+    checkedFiles,
+    corruptFiles,
+    orphanTmpFiles,
+  };
+}

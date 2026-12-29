@@ -36,7 +36,7 @@ import { sessionOptions } from './src/session/run.mjs';
 import { placementOptions, workspaceProjectId } from './src/fleet-placement.mjs';
 import { continueJob } from './src/session-jobs.mjs';
 import { manualOrchestrationRefusal } from './src/configuration.mjs';
-import { ORCHESTRATOR_ISSUED_FLAG, SUBMISSION, requireOrchestratorSubmission, runInOrchestratorContext, stripProjectManagerHandoff, submissionDetail, submissionProvenance } from './src/submission-guard.mjs';
+import { ORCHESTRATOR_ISSUED_FLAG, SUBMISSION, extractProjectManagerHandoff, readProjectManagerHandoffRecord, requireOrchestratorSubmission, runInOrchestratorContext, stripProjectManagerHandoff, submissionDetail, submissionProvenance } from './src/submission-guard.mjs';
 
 import { chatTarget, setChatDefault } from './src/chat.mjs';
 
@@ -50,7 +50,7 @@ VALUE_FLAGS.push('--ids', '--fingerprint', '--resets-at');
 VALUE_FLAGS.push('--peer-workspaces', '--sandbox-workspace');
 VALUE_FLAGS.push('--root', '--repo', '--missing', '--land');
 VALUE_FLAGS.push('--set');
-VALUE_FLAGS.push('--priority', '--role', '--exclude-harnesses', '--limit', '--kind', '--urgency', '--job', '--window-days');
+VALUE_FLAGS.push('--priority', '--role', '--exclude-harnesses', '--limit', '--kind', '--urgency', '--job', '--window-days', '--pm-handoff');
 const EVALUATION_FLAGS = ['--baseline', '--candidate', '--node', '--source', '--verify-node', '--verify-source'];
 VALUE_FLAGS.push(...EVALUATION_FLAGS.filter(flag => !VALUE_FLAGS.includes(flag)));
 const BOOLEAN_VALUES = ['true', 'false'];
@@ -121,9 +121,9 @@ function taskMode(args) {
   return { executes, detached: executes && flagOn(args, '--background') };
 }
 
-// The direct worker-management arms the standing orchestrator-only rule names. `orchestrate` is the
-// sanctioned submission command and is never refused; `review` of a diff is an explicit operator control.
-const DIRECT_SUBMISSION_OPERATIONS = new Set(['orchestrate', 'dispatch', 'resume', 'fork', 'usage-retry']);
+// Project Manager is the sole entry point for all job submissions (`orchestrate`, `dispatch`, `resume`, `fork`,
+// `usage-retry`, `run-command`, `process spawn`, `route --execute`, `coordinate --execute`).
+const DIRECT_SUBMISSION_OPERATIONS = new Set(['orchestrate', 'dispatch', 'resume', 'fork', 'usage-retry', 'run-command']);
 const EXECUTE_SUBMISSION_OPERATIONS = new Set(['route', 'coordinate']);
 
 /**
@@ -131,12 +131,14 @@ const EXECUTE_SUBMISSION_OPERATIONS = new Set(['route', 'coordinate']);
  * calls this before any launch, job log or agent turn.
  */
 export function directSubmissionRefusal(operation, args, env = process.env, { consumeHandoff = false } = {}) {
+  const isProcessSpawn = operation === 'process' && parseArguments(args).positional[0] === 'spawn';
   const direct = DIRECT_SUBMISSION_OPERATIONS.has(operation) ||
+    isProcessSpawn ||
     (EXECUTE_SUBMISSION_OPERATIONS.has(operation) && flagOn(args, '--execute'));
   if (!direct) return null;
-  const suffix = EXECUTE_SUBMISSION_OPERATIONS.has(operation) ? ' --execute' : operation === 'dispatch' ? ' --stdin' : '';
-  const verdict = requireOrchestratorSubmission({ operation, args, env, consumeHandoff,
-    surface: `\`total-recall meta-harness ${operation}${suffix}\`` });
+  const suffix = isProcessSpawn ? ' spawn' : EXECUTE_SUBMISSION_OPERATIONS.has(operation) ? ' --execute' : operation === 'dispatch' ? ' --stdin' : '';
+  const verdict = requireOrchestratorSubmission({ operation: isProcessSpawn ? 'process spawn' : operation, args, env, consumeHandoff,
+    surface: `\`present meta-harness ${operation}${suffix}\`` });
   // The guard answers `true` for an admitted call; this helper answers `null` so callers launch normally.
   return verdict === true ? null : verdict;
 }
@@ -153,7 +155,7 @@ export function portableOrchestration(args) {
   if (args[0] !== 'orchestrate') return false;
   const { has, value } = parseArguments(args);
   return has('--execute') && !has('--background') && value('--node') === undefined &&
-    !['--read-only', '--peer-workspaces', '--sandbox-workspace', '--planner-model', '--planner-effort', '--gate', '--help', '-h']
+    !['--read-only', '--peer-workspaces', '--sandbox-workspace', '--planner-model', '--planner-effort', '--help', '-h']
       .some(flag => args.includes(flag));
 }
 
@@ -898,14 +900,19 @@ async function runOperation(argv, { background = false, preparedDispatch, origin
     if (!result.ok) process.exitCode = 1;
   }
   else if (operation === 'orchestrate') {
+    const handoffTicket = extractProjectManagerHandoff(args);
+    const handoffRecord = handoffTicket ? readProjectManagerHandoffRecord(handoffTicket) : null;
     const bypass = directSubmissionRefusal(operation, args, process.env, { consumeHandoff: true });
     if (bypass) { result = bypass; process.exitCode = 1; }
     else {
     const task = positional.join(' ');
     if (!task) throw new Error('orchestrate requires a task description');
+    const pmRunId = handoffRecord?.pmRunId || process.env.TR_PM_RUN_ID || null;
+    if (pmRunId) process.env.TR_PM_RUN_ID = pmRunId;
     const options = {
       ...orchestrationOptions(value, has),
       orchestrationId: originalJobId || process.env.TR_METAHARNESS_JOB,
+      ...(pmRunId ? { pmRunId } : {}),
       ...(placementWorkspace ? { placementWorkspace } : {}),
     };
     const placement = placementOptions({ value, has, controls: options });

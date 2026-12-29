@@ -287,7 +287,8 @@ test('a serialized alert receipt cannot enter the generic dispatch or replay pat
 
 test('native alert submission launches only a fresh exact owner claim and reuses only a matching worker receipt', async () => {
   const { submitAlertResponse } = await import('../src/jobs-service.mjs');
-  const { isOrchestratorContext } = await import('../src/submission-guard.mjs');
+  const { isOrchestratorContext, runInProjectManagerContext } = await import('../src/submission-guard.mjs');
+  return runInProjectManagerContext(async () => {
   const { owner, request, deps } = detachedFixture();
   let receipt = null, launches = 0;
   const options = { manualRefusal: async () => null, claimDependencies: deps,
@@ -311,10 +312,13 @@ test('native alert submission launches only a fresh exact owner claim and reuses
   const hold = { ok: false, launchPrevented: true, failureKind: 'manual-orchestration-only' };
   assert.deepEqual(await submitAlertResponse(identity, { ...options, manualRefusal: async () => hold,
     loadOwner: () => assert.fail('must not read owner under hold') }), hold);
+  });
 });
 
 test('an uncertain native launch retains the exact claimed job and cannot submit a second worker', async () => {
   const { submitAlertResponse } = await import('../src/jobs-service.mjs');
+  const { runInProjectManagerContext } = await import('../src/submission-guard.mjs');
+  return runInProjectManagerContext(async () => {
   const { owner, request, deps } = detachedFixture();
   let launches = 0;
   const options = { manualRefusal: async () => null, claimDependencies: deps,
@@ -327,4 +331,5 @@ test('an uncertain native launch retains the exact claimed job and cannot submit
     assert.equal(result.launchPrevented, undefined);
   }
   assert.equal(launches, 1);
+  });
 });

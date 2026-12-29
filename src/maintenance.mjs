@@ -21,6 +21,12 @@ export async function maintainIntegrations(options = {}, owners = {}) {
       const { pruneAbandonedWorktrees } = await import('./worktree.mjs');
       return pruneAbandonedWorktrees({ dryRun: options.dryRun === true });
     }),
+    storeHygiene: owners.storeHygiene || (async () => {
+      const { purgeOrphanStoreTmpFiles, verifyStoreEventChainIntegrity } = await import('./usage-queue.mjs');
+      const tmp = purgeOrphanStoreTmpFiles(undefined, { dryRun: options.dryRun === true });
+      const integrity = verifyStoreEventChainIntegrity();
+      return { ok: integrity.ok, tmp, integrity };
+    }),
   };
   const result = {};
   for (const [name, execute] of Object.entries(steps)) {

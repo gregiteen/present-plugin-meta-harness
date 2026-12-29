@@ -628,6 +628,29 @@ export async function syncLearningsToProjectManager(receipts = null, {
   };
 }
 
+function pmCallbackRetryDir(baseDir = configDir()) {
+  return path.join(baseDir, 'pm-callback-retries');
+}
+
+function writePmCallbackRetryMarker(payload, baseDir = configDir()) {
+  try {
+    const dir = pmCallbackRetryDir(baseDir);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const key = String(payload.jobId || payload.pmRunId || 'unknown').replace(/[^a-zA-Z0-9._-]/g, '_');
+    fs.writeFileSync(path.join(dir, `${key}.json`), JSON.stringify({
+      ...payload,
+      failedAt: new Date().toISOString(),
+    }, null, 2) + '\n', { mode: 0o600 });
+  } catch { /* best-effort durable retry marker */ }
+}
+
+function clearPmCallbackRetryMarker(jobId, pmRunId, baseDir = configDir()) {
+  try {
+    const key = String(jobId || pmRunId || 'unknown').replace(/[^a-zA-Z0-9._-]/g, '_');
+    fs.rmSync(path.join(pmCallbackRetryDir(baseDir), `${key}.json`), { force: true });
+  } catch { /* ignore */ }
+}
+
 export async function notifyProjectManagerTerminal({
   jobId,
   pmRunId = null,
@@ -637,6 +660,7 @@ export async function notifyProjectManagerTerminal({
   cwd = process.cwd(),
   runner = runProcess,
   bin = process.env.PRESENT_BIN || process.env.TOTAL_RECALL_BIN || 'present',
+  baseDir,
 } = {}) {
   if (!jobId && !pmRunId) return { ok: false, error: 'jobId or pmRunId required' };
   const args = [
@@ -651,14 +675,42 @@ export async function notifyProjectManagerTerminal({
     ...(needsHuman ? ['--needs-human'] : []),
     '--json',
   ];
-  const res = await runner(bin, args, { cwd, env: process.env, timeoutMs: 15000, maxBytes: 256 * 1024 });
-  let parsed = null;
-  for (const line of String(res.stdout || '').trim().split(/\r?\n/).reverse()) {
-    try { parsed = JSON.parse(line); break; } catch { /* ignore */ }
+  try {
+    const res = await runner(bin, args, { cwd, env: process.env, timeoutMs: 15000, maxBytes: 256 * 1024 });
+    let parsed = null;
+    for (const line of String(res.stdout || '').trim().split(/\r?\n/).reverse()) {
+      try { parsed = JSON.parse(line); break; } catch { /* ignore */ }
+    }
+    const ok = res.exitCode === 0 && parsed?.ok !== false;
+    if (ok) {
+      clearPmCallbackRetryMarker(jobId, pmRunId, baseDir);
+    } else {
+      writePmCallbackRetryMarker({ jobId, pmRunId, status, summary: String(summary).slice(0, 400), needsHuman, cwd, exitCode: res.exitCode }, baseDir);
+    }
+    return {
+      ok,
+      exitCode: res.exitCode,
+      retryQueued: !ok,
+      projectManager: parsed,
+    };
+  } catch (error) {
+    writePmCallbackRetryMarker({ jobId, pmRunId, status, summary: String(summary).slice(0, 400), needsHuman, cwd, error: error.message }, baseDir);
+    return { ok: false, retryQueued: true, error: error.message };
   }
-  return {
-    ok: res.exitCode === 0 && parsed?.ok !== false,
-    exitCode: res.exitCode,
-    projectManager: parsed,
-  };
+}
+
+export async function flushPendingPmTerminalCallbacks({ runner = runProcess, bin, baseDir } = {}) {
+  const dir = pmCallbackRetryDir(baseDir);
+  if (!fs.existsSync(dir)) return { ok: true, attempted: 0, delivered: 0, remaining: 0 };
+  const files = fs.readdirSync(dir).filter(f => f.endsWith('.json'));
+  let delivered = 0;
+  for (const file of files) {
+    try {
+      const payload = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+      const res = await notifyProjectManagerTerminal({ ...payload, runner, bin, baseDir });
+      if (res.ok) delivered += 1;
+    } catch { /* retain marker for next pass */ }
+  }
+  const remaining = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.json')).length : 0;
+  return { ok: remaining === 0, attempted: files.length, delivered, remaining };
 }

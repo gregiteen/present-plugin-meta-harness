@@ -13,6 +13,7 @@ import { appendEvent, tailInbox } from '../src/control.mjs';
 import { PluginStateStore } from '../src/ssss-store.mjs';
 import { createJobTransport, peerJobCommand } from '../src/jobs-mesh.mjs';
 import { createDispatchJob, runJobAction, submitLessonOrchestration } from '../src/jobs-service.mjs';
+import { runInProjectManagerContext } from '../src/submission-guard.mjs';
 import { dispatchWithReceipt, runInOrchestratorContext } from './orchestrator-context.mjs';
 import { issuePeerJobAdmission } from '../src/peer-admission.mjs';
 import { readIncludedPolicy } from '../src/included-usage.mjs';
@@ -128,19 +129,19 @@ test('Lesson submission accepts current and legacy callers without giving the wo
   const request = { key: 'a'.repeat(32), cwd, goal: 'Verify command evidence',
     includedPlanOnly: true, autoLand: false, permissions: { read: true, write: true } };
   for (const legacy of [{}, { approvalPolicy: 'operator' }]) {
-    const receipt = await submitLessonOrchestration({ ...request, ...legacy }, { lookup: async () => null,
+    const receipt = await runInProjectManagerContext(() => submitLessonOrchestration({ ...request, ...legacy }, { lookup: async () => null,
       launch: async (_args, { key, input }) => {
         assert.equal(key, request.key);
         const worker = JSON.parse(input);
         assert.equal(worker.goal, request.goal);
         assert.deepEqual(Object.keys(worker), ['cwd', 'goal', 'lesson']);
         return { ok: true };
-      } });
+      } }));
     assert.equal(receipt.ok, true);
   }
 });
 
-test('job creation passes the selected workspace, brain context and model and ignores legacy approvals', async () => {
+test('job creation passes the selected workspace, brain context and model and ignores legacy approvals', async () => runInProjectManagerContext(async () => {
   const selection = { cwd: path.dirname(checkout), layer: 'global' };
   const job = await createDispatchJob({ prompt: 'Send a summary', brain: 'global', model: 'account-model', cwd: checkout, approvalPolicy: 'operator' }, {
     usagePolicy: async () => ({ enabled: true }),
@@ -160,7 +161,7 @@ test('job creation passes the selected workspace, brain context and model and ig
     },
   });
   assert.deepEqual(job, { job_id: 'new-job' });
-});
+}));
 
 test('HTTP quota retries retain included-only admission and the selected brain context', async () => {
   policy().write({ version: 1, enabled: true, claude: null });
@@ -299,7 +300,7 @@ test('Mesh qualifies peer IDs, forwards controls to the installed owner, and ref
   }
 });
 
-test('an offloaded dispatch keeps its result contract and role, and an unregistered origin uses the global workspace', async () => {
+test('an offloaded dispatch keeps its result contract and role, and an unregistered origin uses the global workspace', async () => runInProjectManagerContext(async () => {
   let launched;
   const resultSchema = { type: 'object', properties: { verdict: { type: 'string' } }, required: ['verdict'] };
   const created = await createDispatchJob({ prompt: 'Review notes.', brain: 'global', agent: 'codex', resultSchema, role: 'Reviewer', offloaded: true }, {
@@ -328,7 +329,7 @@ test('an offloaded dispatch keeps its result contract and role, and an unregiste
   assert.equal(typeof global.cwd, 'string');
   assert.ok(path.isAbsolute(global.cwd));
   await assert.rejects(runJobAction('workspace', { brain: 'project:other' }), /registered project ID|Unsupported|Invalid/);
-});
+}));
 
 
 test('journal replay waits on incomplete writes, reports corrupt records and preserves exact terminal reconnect', async () => {

@@ -25,7 +25,7 @@ const pmStore = new AsyncLocalStorage();
 export const SUBMISSION_BYPASS = 'submission-bypass';
 
 /** The sole sanctioned entry point for submitting work. */
-export const PROJECT_MANAGER_COMMAND = 'total-recall project-manager run --repo <repo> --project <name> --objective "<task>" --execute';
+export const PROJECT_MANAGER_COMMAND = 'present project-manager run --repo <repo> --project <name> --objective "<task>" --execute';
 
 /** Retained alias so existing callers/tests inspecting ORCHESTRATION_COMMAND resolve to Project Manager. */
 export const ORCHESTRATION_COMMAND = PROJECT_MANAGER_COMMAND;
@@ -56,7 +56,7 @@ function defaultHandoffDir(handoffDir) {
   return handoffDir || path.join(configDir(), 'pm-handoffs');
 }
 
-export function issueProjectManagerHandoff({ title = null, cwd = null, handoffDir } = {}) {
+export function issueProjectManagerHandoff({ title = null, cwd = null, pmRunId = null, objectiveSha256 = null, priority = null, handoffDir } = {}) {
   const dir = defaultHandoffDir(handoffDir);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const ticketId = randomBytes(24).toString('hex');
@@ -66,6 +66,9 @@ export function issueProjectManagerHandoff({ title = null, cwd = null, handoffDi
     issuer: 'project-manager',
     title: typeof title === 'string' && title.trim() ? title.trim() : null,
     cwd: typeof cwd === 'string' && cwd.trim() ? path.resolve(cwd) : null,
+    ...(typeof pmRunId === 'string' && pmRunId.trim() ? { pmRunId: pmRunId.trim() } : {}),
+    ...(typeof objectiveSha256 === 'string' && objectiveSha256.trim() ? { objectiveSha256: objectiveSha256.trim() } : {}),
+    ...(typeof priority === 'string' && priority.trim() ? { priority: priority.trim() } : {}),
     issuedAt: now,
     expiresAt: now + PM_HANDOFF_TTL_MS,
   };
@@ -89,6 +92,19 @@ export function stripProjectManagerHandoff(args = []) {
     out.push(args[i]);
   }
   return out;
+}
+
+export function readProjectManagerHandoffRecord(ticketId, { handoffDir } = {}) {
+  if (typeof ticketId !== 'string' || !/^[0-9a-f]{32,64}$/i.test(ticketId)) return null;
+  const file = path.join(defaultHandoffDir(handoffDir), `${ticketId}.json`);
+  try {
+    const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (record?.issuer !== 'project-manager' || record?.ticketId !== ticketId) return null;
+    if (!Number.isFinite(record?.expiresAt) || Date.now() > record.expiresAt) return null;
+    return record;
+  } catch {
+    return null;
+  }
 }
 
 export function verifyProjectManagerHandoff(ticketId, { consume = false, title, cwd, handoffDir } = {}) {
@@ -170,20 +186,44 @@ export function migrationPendingProducer({ operation, env = process.env } = {}) 
 export function submissionProvenance({ args = [], env = process.env, operation, consumeHandoff = false, handoffDir } = {}) {
   if (isOrchestratorContext()) return store.getStore().provenance;
   if (isProjectManagerContext()) return SUBMISSION.PROJECT_MANAGER;
-  if (operation === 'orchestrate' || operation === undefined) {
-    const ticket = extractProjectManagerHandoff(args);
-    if (ticket) {
-      const titleIdx = Array.isArray(args) ? args.indexOf('--title') : -1;
-      const cwdIdx = Array.isArray(args) ? args.indexOf('--cwd') : -1;
-      const title = titleIdx >= 0 ? args[titleIdx + 1] : undefined;
-      const cwd = cwdIdx >= 0 ? args[cwdIdx + 1] : undefined;
-      if (verifyProjectManagerHandoff(ticket, { consume: consumeHandoff, title, cwd, handoffDir })) {
-        return SUBMISSION.PROJECT_MANAGER;
-      }
+  const ticket = extractProjectManagerHandoff(args);
+  if (ticket) {
+    const titleIdx = Array.isArray(args) ? args.indexOf('--title') : -1;
+    const cwdIdx = Array.isArray(args) ? args.indexOf('--cwd') : -1;
+    const title = titleIdx >= 0 ? args[titleIdx + 1] : undefined;
+    const cwd = cwdIdx >= 0 ? args[cwdIdx + 1] : undefined;
+    if (verifyProjectManagerHandoff(ticket, { consume: consumeHandoff, title, cwd, handoffDir })) {
+      return SUBMISSION.PROJECT_MANAGER;
     }
   }
   if (migrationPendingProducer({ operation, env })) return SUBMISSION.MIGRATION_PENDING;
   return null;
+}
+
+export function requireProjectManagerHandoffTicket({
+  ticket,
+  pmHandoff,
+  cwd,
+  title,
+  operation = 'submission',
+  surface,
+  consume = true,
+  handoffDir,
+} = {}) {
+  if (isOrchestratorContext()) return { ok: true, provenance: store.getStore().provenance };
+  if (isProjectManagerContext()) return { ok: true, provenance: SUBMISSION.PROJECT_MANAGER };
+  const token = ticket ?? pmHandoff;
+  if (token && verifyProjectManagerHandoff(token, { consume, cwd, title, handoffDir })) {
+    return { ok: true, provenance: SUBMISSION.PROJECT_MANAGER };
+  }
+  const where = typeof surface === 'string' && surface.trim() ? surface.trim() : `meta-harness ${operation}`;
+  return {
+    ok: false,
+    failureKind: SUBMISSION_BYPASS,
+    launchPrevented: true,
+    operatorAction: PROJECT_MANAGER_COMMAND,
+    error: `${where} requires a single-use Project Manager --pm-handoff ticket. Submit work through \`${PROJECT_MANAGER_COMMAND}\`.`,
+  };
 }
 
 export function submissionRecord(provenance, { producer } = {}) {

@@ -15,7 +15,7 @@ export function attachTestRemote(t, cwd, branch = 'main') {
   const cli = path.join(origin, 'total-recall-fixture');
   fs.writeFileSync(cli, `#!${process.execPath}
 const args = process.argv.slice(2);
-if (args[0] === 'code-quality-check') {
+if (args[0] === 'code-quality-check' || (args[0] === 'code-quality' && args[1] === 'run')) {
   if (args[args.indexOf('--tier') + 1] !== 'full') process.exit(1);
   console.log(JSON.stringify({ ok: true, tier: 'full' }));
 } else {

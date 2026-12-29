@@ -75,9 +75,16 @@ export function deliverMcpAlert(event, { job = process.env.TR_METAHARNESS_JOB, a
   const alert = { title: `Metaharness: ${event.kind}`, message: `Job ${job}: ${event.text}`, severity };
   const recorded = recordTestAlert(alert);
   if (recorded) return Promise.resolve(recorded);
-  return run(process.env.TOTAL_RECALL_BIN || 'total-recall',
-    ['alerts', 'send', '--title', alert.title, '--message', alert.message, '--severity', severity, '--source', 'meta-harness'],
-    { timeout: 15_000, maxBuffer: 65536, signal });
+  // Route managed-job blocker/escalation events to Project Manager instead of firing direct operator alerts.
+  const bin = process.env.PRESENT_BIN || process.env.TOTAL_RECALL_BIN || 'present';
+  return run(bin, [
+    'project-manager', 'runs', 'notify-terminal',
+    '--job', String(job || 'unknown'),
+    '--status', event.kind === 'message:blocker' ? 'held' : 'running',
+    '--summary', `${event.kind}: ${String(event.text || '').slice(0, 320)}`,
+    ...(severity === 'warning' ? ['--needs-human'] : []),
+    '--json',
+  ], { timeout: 15_000, maxBuffer: 65536, signal });
 }
 
 /** Resolve all pending calls on close; no poll timer or child command outlives the server. */

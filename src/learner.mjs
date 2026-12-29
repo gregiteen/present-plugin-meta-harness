@@ -246,3 +246,47 @@ export async function learnFromHistory() {
   const proposals = proposalsFrom(scorecard, entries);
   return { ok: true, totalHistoryRuns: entries.length, scorecard, walls: activeQuotaWalls(entries), authWalls: activeAuthWalls(entries), credentialBlocks: activeCredentialBlocks(entries), proposals };
 }
+
+const INTERNAL_BG_ROLES = new Set(['Reasoning', 'QuotaProbe', 'Lesson Review']);
+
+/**
+ * Exponential backoff & circuit breaker for background Reasoning / QuotaProbe retry storms.
+ * Inspects recent internal receipts newest-first; once consecutive failures reach `maxConsecutiveFailures`
+ * within `windowMs`, opens the breaker with exponential cooldown up to `maxCooldownMs`.
+ */
+export function evaluateBackgroundReasoningBreaker(entries = [], {
+  now = Date.now(),
+  windowMs = 15 * 60_000,
+  maxConsecutiveFailures = 3,
+  baseCooldownMs = 5 * 60_000,
+  maxCooldownMs = 60 * 60_000,
+} = {}) {
+  const relevant = (Array.isArray(entries) ? entries : [])
+    .filter(run => run && INTERNAL_BG_ROLES.has(run.role))
+    .sort((a, b) => Date.parse(b.timestamp || 0) - Date.parse(a.timestamp || 0));
+  let consecutiveFailures = 0;
+  let latestFailureAt = null;
+  for (const run of relevant) {
+    const ts = Date.parse(run.timestamp || 0);
+    if (!Number.isFinite(ts) || now - ts > windowMs) break;
+    if (run.success === true) break;
+    consecutiveFailures += 1;
+    if (latestFailureAt === null) latestFailureAt = ts;
+  }
+  if (consecutiveFailures < maxConsecutiveFailures || latestFailureAt === null) {
+    return { open: false, consecutiveFailures, retryAfterMs: 0, retryAfter: null };
+  }
+  const cooldownMs = Math.min(maxCooldownMs, baseCooldownMs * 2 ** Math.min(10, consecutiveFailures - maxConsecutiveFailures));
+  const retryAt = latestFailureAt + cooldownMs;
+  if (now >= retryAt) {
+    return { open: false, consecutiveFailures, retryAfterMs: 0, retryAfter: null };
+  }
+  const retryAfterMs = retryAt - now;
+  return {
+    open: true,
+    consecutiveFailures,
+    retryAfterMs,
+    retryAfter: new Date(retryAt).toISOString(),
+    reason: `Background reasoning circuit breaker open after ${consecutiveFailures} consecutive failures in ${Math.round(windowMs / 60_000)}m; cooling down for ${Math.ceil(retryAfterMs / 1000)}s.`,
+  };
+}

@@ -1073,37 +1073,27 @@ async function runOrchestration(goal, options, save = async () => {}) {
   }
 
   const isPmManaged = Boolean(options.pmRunId || /^Project Manager [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(options.title || '')));
-  if ((isPmManaged || options.orchestrationId) && process.env.TR_META_HARNESS_TEST_MODE !== '1') {
+  if ((isPmManaged || options.orchestrationId || options.pmNotifyFn) && (process.env.TR_META_HARNESS_TEST_MODE !== '1' || typeof options.pmNotifyFn === 'function')) {
     const pmStatus = allOk ? 'completed' : pending.length ? 'held' : 'failed';
     const pmSummary = allOk
       ? `Completed ${results.length}/${results.length} subtasks.`
       : failed.map(f => `${f.title}: ${f.error}`).join('; ').slice(0, 380);
     try {
-      const { notifyProjectManagerTerminal } = await import('./analytics.mjs');
-      await notifyProjectManagerTerminal({
+      const notifyPm = typeof options.pmNotifyFn === 'function'
+        ? options.pmNotifyFn
+        : (await import('./analytics.mjs')).notifyProjectManagerTerminal;
+      await notifyPm({
         jobId: options.orchestrationId || null,
         pmRunId: options.pmRunId || null,
         status: pmStatus,
         summary: pmSummary,
-        needsHuman: Boolean(!allOk && !pending.length && blocked.length > 0),
+        needsHuman: Boolean(!allOk && !pending.length && (blocked.length > 0 || failed.some(r => !r.skipped && !r.recoverable))),
         cwd: options.cwd || process.cwd(),
       });
-    } catch { /* Project Manager 1-min supervisor reconciles if callback drops */ }
+    } catch { /* Project Manager 1-min supervisor reconciles durable retry marker if callback drops */ }
   }
 
-  // Only non-PM runs that require a person raise direct Metaharness alerts; PM owns all PM-run alerts.
-  if (!isPmManaged && !options.lesson && failed.some(r => !r.skipped && !r.recoverable) && options.notify !== false) {
-    try {
-      await notifyAlert({
-        title: `Metaharness Orchestrator: ${failed.length} subtask(s) need attention`,
-        ...((options.orchestrationId || threadId) ? {
-          eventId: `meta-harness-orchestration-${options.orchestrationId || threadId}`,
-        } : {}),
-        respond: false,
-        message: failed.map(f => `${f.title}: ${f.error}`).join('\n').slice(0, 600),
-      });
-    } catch { /* alert delivery is best-effort */ }
-  }
+  // Direct managed-job notifyAlert emission is suppressed: Project Manager owns all operator notifications.
 
   // `route --execute` reports the deliverable at the top level. A one-subtask orchestration mirrors those
   // field names, so a consumer that reads a route result finds the same shape without unwrapping. A

@@ -292,6 +292,23 @@ async function callLocalRuntimeInContext(prompt, system, config, dependencies = 
       code: 'REASONING_DEFERRED', retryAfterMs: REASONING_HOLD_MS,
     });
   }
+  if (dependencies.skipReasoningBreaker !== true) {
+    try {
+      const { readReceipts, evaluateBackgroundReasoningBreaker } = await import('./learner.mjs');
+      const receipts = typeof dependencies.readReceipts === 'function' ? await dependencies.readReceipts() : await readReceipts();
+      const breaker = evaluateBackgroundReasoningBreaker(receipts);
+      if (breaker.open) {
+        throw Object.assign(new Error(breaker.reason), {
+          code: 'REASONING_DEFERRED',
+          retryAfterMs: breaker.retryAfterMs,
+          consecutiveFailures: breaker.consecutiveFailures,
+        });
+      }
+    } catch (error) {
+      if (error?.code === 'REASONING_DEFERRED') throw error;
+      /* Non-fatal if receipts cannot be read */
+    }
+  }
   config ||= loadRuntimeConfig();
   const text = `${INTERNAL_JOB_MARKER}\n${system ? `${system}\n\n---\n\n${prompt}` : prompt}`;
   if (config.lessonReview === true) return runApprovedLessonReview(text, config, dependencies);

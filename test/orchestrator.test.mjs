@@ -21,6 +21,7 @@ import { configDir } from '../src/paths.mjs';
 import { PluginStateStore } from '../src/ssss-store.mjs';
 import { getThread } from '../src/threads.mjs';
 import { runJobAction, submitLessonOrchestration } from '../src/jobs-service.mjs';
+import { runInProjectManagerContext } from '../src/submission-guard.mjs';
 
 test('an already queued Lesson goal resumes its attempt and a Decision audit outage retries before dispatch', async () => {
   const cwd = fs.realpathSync(process.cwd());
@@ -95,10 +96,12 @@ test('lesson submission preserves one owner key and rejects a different request 
       return { ok: true, job: id };
     },
   };
-  assert.deepEqual(await submitLessonOrchestration(request, dependencies), { ok: true, job: id });
-  assert.deepEqual(await submitLessonOrchestration(request, dependencies), { ok: true, job: id, reused: true });
-  await assert.rejects(submitLessonOrchestration({ ...request, goal: 'A different goal' }, dependencies), { status: 409 });
-  await assert.rejects(submitLessonOrchestration({ ...request, autoLand: true }, dependencies), { status: 403 });
+  await runInProjectManagerContext(async () => {
+    assert.deepEqual(await submitLessonOrchestration(request, dependencies), { ok: true, job: id });
+    assert.deepEqual(await submitLessonOrchestration(request, dependencies), { ok: true, job: id, reused: true });
+    await assert.rejects(submitLessonOrchestration({ ...request, goal: 'A different goal' }, dependencies), { status: 409 });
+    await assert.rejects(submitLessonOrchestration({ ...request, autoLand: true }, dependencies), { status: 403 });
+  });
   assert.equal(launches, 1);
 });
 

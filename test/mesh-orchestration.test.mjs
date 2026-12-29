@@ -37,7 +37,8 @@ const fixture = (nodes, transport) => ({
 
 test('portable execution preserves local affinity, build gates and exact planning', () => {
   assert.equal(portableOrchestration(args), true);
-  for (const flags of [['--node', 'local'], ['--gate'], ['--planner-effort', 'high'], ['--read-only']]) {
+  assert.equal(portableOrchestration([...args, '--gate']), true);
+  for (const flags of [['--node', 'local'], ['--planner-effort', 'high'], ['--read-only']]) {
     assert.equal(portableOrchestration([...args, ...flags]), false);
   }
 });

@@ -78,6 +78,70 @@ function packageRelease(directory) {
   return { name, version };
 }
 
+export function detectPresentPluginRelease(directory) {
+  const manifestFile = path.join(directory, 'plugin.json');
+  if (!fs.existsSync(manifestFile)) return null;
+  try {
+    const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+    const id = String(manifest?.id || '').trim();
+    const version = String(manifest?.version || '').trim();
+    if (!/^[a-z0-9][a-z0-9._-]*$/.test(id) || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version)) {
+      throw new Error('The Present plugin manifest needs a valid id and semver version.');
+    }
+    return { id, version, isPresentPlugin: true };
+  } catch (error) {
+    if (error.message.includes('Present plugin manifest')) throw error;
+    return null;
+  }
+}
+
+export async function publishPresentPluginRelease(directory, { id, version }, commit, {
+  publish = false,
+  run = runProcess,
+  bin = process.env.PRESENT_BIN || process.env.TOTAL_RECALL_BIN || 'present',
+  meshPeers = ['cloud.mesh.ultrachat.app', 'gregs-macbook-pro.mesh.ultrachat.app'],
+  verifyMesh = true,
+} = {}) {
+  if (!id || !version) throw new Error('Present plugin release requires id and version.');
+  if (!publish) return { plugin: id, version, preflightOk: true };
+  const execStep = async (label, args) => {
+    const res = await run(bin, args, { cwd: directory, env: process.env, timeoutMs: 180_000, maxBytes: 1024 * 1024 });
+    if (res.exitCode !== 0 || res.reason) {
+      const detail = String(res.stderr || res.reason || res.stdout || '').trim().slice(-600);
+      throw new Error(`Plugin Store ${label} failed for ${id}@${version}: ${detail}`);
+    }
+    return res.stdout || '';
+  };
+  await execStep('audit-visibility', ['plugin-manager', 'audit-visibility', id, '--json']);
+  await execStep('audit-lifecycle', ['plugin-manager', 'audit-lifecycle', id, '--json']);
+  await execStep('publish', ['plugin-manager', 'publish', id, '--json']);
+  await execStep('share', ['plugin-manager', 'share', id, '--json']);
+  const localInfo = await execStep('plugin-info', ['plugin', 'info', id]);
+  const localSha = localInfo.match(/sha256:\s*([a-f0-9]{64})/i)?.[1] || null;
+  const peerResults = [];
+  if (verifyMesh && Array.isArray(meshPeers) && meshPeers.length > 0) {
+    for (const peer of meshPeers) {
+      const peerOut = await execStep(`mesh-sync:${peer}`, ['mesh', 'exec', peer, `present plugin update && present plugin info ${id}`, '--json']);
+      const peerSha = peerOut.match(/sha256:\s*([a-f0-9]{64})/i)?.[1] || null;
+      if (localSha && peerSha && peerSha !== localSha) {
+        throw new Error(`3-node mesh sync digest mismatch on ${peer} for ${id}@${version} (${peerSha} !== ${localSha}).`);
+      }
+      peerResults.push({ peer, sha256: peerSha, matched: !localSha || !peerSha || peerSha === localSha });
+    }
+  }
+  return {
+    plugin: id,
+    version,
+    commit,
+    sha256: localSha,
+    storePublished: true,
+    shared: true,
+    meshSynced: peerResults.every(p => p.matched),
+    peers: peerResults,
+    verified: true,
+  };
+}
+
 export async function npmRelease(directory, { name, version }, commit, { publish = false, run = runProcess } = {}) {
   const spec = `${name}@${version}`;
   const registry = () => run('npm', ['view', spec, 'version', 'gitHead', '--json', '--prefer-online'], {
@@ -182,9 +246,9 @@ async function defaultSiblingJobs(cwd, excludeJobId) {
 
 export async function closeOutJob({ cwd, branch, baseCommit, commit = baseCommit, author, task, evidence, threadId, verifyCandidate,
   dispatchFn, reviewer, availableHarnesses, allowUnknownAuth, includedUsageOnly, retryId, reviewFn, superseded = [], autoLand = true, allowance,
-  publishedCommit, releaseFn = npmRelease, deployFn, siblingJobsFn = defaultSiblingJobs,
+  publishedCommit, releaseFn = npmRelease, pluginReleaseFn = publishPresentPluginRelease, gateRepairFn = null, deployFn, siblingJobsFn = defaultSiblingJobs,
   reviewPolicy, reviewRequired = false }) {
-  let directory, review, landing, gate, release;
+  let directory, review, landing, gate, release, gateRepair;
   let phase = 'landing';
   const approve = async target => {
     phase = 'review-unavailable';
@@ -248,19 +312,34 @@ export async function closeOutJob({ cwd, branch, baseCommit, commit = baseCommit
 
     }
     const pkg = packageRelease(directory);
+    const pluginPkg = !pkg ? detectPresentPluginRelease(directory) : null;
     if (!existing || publishedCommit) {
       phase = 'gate';
       linkDependencies(cwd, directory);
-      gate = await (verifyCandidate || (async workspace => {
+      const runGatePass = verifyCandidate || (async workspace => {
         const fast = await runQualityGate(workspace, { tier: 'fast' });
         if (!fast.passed && fast.report && fast.status !== 'unconfigured') return fast;
         return runQualityGate(workspace, { tier: 'full' });
-      }))(directory);
+      });
+      gate = await runGatePass(directory);
+      if (!gate.passed && gate.status === 'failed' && typeof gateRepairFn === 'function') {
+        gateRepair = { attempted: true, repaired: false };
+        const repaired = await gateRepairFn({ directory, gate, candidate, branch, task });
+        if (repaired?.ok !== false) {
+          if (isDirty(directory)) {
+            const fixedCommit = commitAll(directory, `Metaharness: landing gate auto-repair (${String(task || 'job').replace(/\s+/g, ' ').trim().slice(0, 60)})`);
+            if (fixedCommit) candidate = fixedCommit;
+          }
+          gate = await runGatePass(directory);
+          gateRepair.repaired = gate.passed === true;
+        }
+      }
       if (!gate.passed || isDirty(directory) || checkedGit(directory, ['rev-parse', 'HEAD'], 'Verifying the gated commit').trim() !== candidate) {
         return { ok: false, failureKind: 'gate', needsLanding: true,
-          error: gate.passed ? 'Code Quality changed the release checkout.' : gate.summary, gate };
+          error: gate.passed ? 'Code Quality changed the release checkout.' : gate.summary, gate,
+          ...(gateRepair ? { gateRepair } : {}) };
       }
-      evidence = { ...evidence, gate };
+      evidence = { ...evidence, gate, ...(gateRepair ? { gateRepair } : {}) };
     }
     if (!existing) {
       const changedFiles = checkedGit(directory, ['diff', '--name-only', target.commit, candidate, '--'], 'Listing landed candidate paths')
@@ -294,6 +373,7 @@ export async function closeOutJob({ cwd, branch, baseCommit, commit = baseCommit
 
       phase = 'release-preflight';
       if (pkg) await releaseFn(directory, pkg, candidate);
+      else if (pluginPkg && typeof pluginReleaseFn === 'function') await pluginReleaseFn(directory, pluginPkg, candidate, { publish: false });
       phase = 'landing';
       const beforePush = remoteHead(cwd);
       if (beforePush.ref !== target.ref) throw new Error('The repository changed its default branch during review.');
@@ -320,7 +400,7 @@ export async function closeOutJob({ cwd, branch, baseCommit, commit = baseCommit
     }
     landing = { remote: REMOTE, branch: target.ref.slice('refs/heads/'.length), commit: candidate, verified: true, alreadyLanded: existing };
     const pendingGrouped = runWorktreeGit(cwd, ['config', '--local', '--get', GROUPED_RELEASE_CONFIG]).stdout?.trim() || null;
-    const needsRelease = Boolean(pkg && (!existing || publishedCommit || pendingGrouped));
+    const needsRelease = Boolean((pkg || (pluginPkg && typeof pluginReleaseFn === 'function')) && (!existing || publishedCommit || pendingGrouped));
     const needsDeploy = Boolean(deployFn && (!existing || pendingGrouped));
     let deployment;
     if (needsRelease || needsDeploy) {
@@ -331,7 +411,9 @@ export async function closeOutJob({ cwd, branch, baseCommit, commit = baseCommit
       } else {
         if (needsRelease) {
           phase = 'release';
-          release = await releaseFn(directory, pkg, candidate, { publish: true });
+          release = pkg
+            ? await releaseFn(directory, pkg, candidate, { publish: true })
+            : await pluginReleaseFn(directory, pluginPkg, candidate, { publish: true });
           if (release?.verified !== true) throw new Error('The package release did not verify.');
         }
         if (needsDeploy) {

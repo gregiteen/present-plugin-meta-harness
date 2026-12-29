@@ -19,7 +19,7 @@ import { meshCheckoutPath, meshCheckoutDiskPath, validPlacementRepository } from
 import { manualOrchestrationRefusal } from './configuration.mjs';
 import { reservedGateRepair } from './gate-repair-owner.mjs';
 import { claimAlertResponseIntake } from './alert-response-owner.mjs';
-import { isOrchestratorContext, runInOrchestratorContext, SUBMISSION } from './submission-guard.mjs';
+import { isOrchestratorContext, requireProjectManagerHandoffTicket, runInOrchestratorContext, SUBMISSION } from './submission-guard.mjs';
 import { verifyPeerJobAdmission, peerJobActionRequiresAdmission } from './peer-admission.mjs';
 
 export function jobError(status, message) {
@@ -137,14 +137,23 @@ function recoveryReason(recovery) {
   return descriptions.length ? descriptions.join(' ') : 'The selected node has reached its capacity limit.';
 }
 
-export async function createDispatchJob(body, { launch = launchBackgroundDispatch, resolve = resolveSelection, usagePolicy = readIncludedPolicy, capacityStatus = readCapacityStatus } = {}) {
+export async function createDispatchJob(body, { launch = launchBackgroundDispatch, resolve = resolveSelection, usagePolicy = readIncludedPolicy, capacityStatus = readCapacityStatus, handoffDir } = {}) {
   const refusal = await manualOrchestrationRefusal();
   if (refusal) throw jobError(403, refusal.error);
   if (process.env.TR_META_HARNESS_RUN) throw jobError(403, 'A managed worker cannot submit Metaharness jobs.');
   // A held dispatch offloaded from a saturated origin keeps its structured result contract and model role.
-  const { prompt, brain, agent = 'codex', model, cwd, role, offloaded, ...controls } =
-    jobBody(body, ['prompt', 'brain', 'agent', 'model', 'cwd', 'role', 'offloaded', 'resultSchema', 'goal',
+  const { prompt, brain, agent = 'codex', model, cwd, role, offloaded, pmHandoff, ...controls } =
+    jobBody(body, ['prompt', 'brain', 'agent', 'model', 'cwd', 'role', 'offloaded', 'pmHandoff', 'resultSchema', 'goal',
       'internalReasoning', 'maxTurns', 'maxTokens', 'maxBudgetUsd', 'timeoutMs', 'approvalPolicy', 'questionTimeoutMs']);
+  const pmGate = requireProjectManagerHandoffTicket({
+    pmHandoff,
+    cwd: typeof cwd === 'string' && path.isAbsolute(cwd) ? cwd : undefined,
+    operation: 'jobs POST',
+    surface: 'HTTP POST /api/meta-harness/jobs',
+    consume: true,
+    handoffDir,
+  });
+  if (!pmGate.ok) throw jobError(403, pmGate.error);
   const { resultSchema } = controls;
   if (resultSchema !== undefined && typeof resultSchema !== 'boolean' &&
       (!resultSchema || typeof resultSchema !== 'object' || Array.isArray(resultSchema))) {
@@ -191,16 +200,65 @@ export async function createDispatchJob(body, { launch = launchBackgroundDispatc
   return { job_id: launchResult.job, state: 'queued', recovery, hold_reason: recoveryReason(recovery) };
 }
 
-/** Native local alert submission: only a persisted, verified owner identity is accepted. */
+/** Route system producers (Alert Response, Gate Repair, Lesson Review) through Project Manager intake. */
+export async function submitSystemIntakeThroughProjectManager({
+  producer,
+  kind,
+  idempotencyKey = null,
+  priority = 'normal',
+  repo = 'system',
+  project = null,
+  taskId = null,
+  cwd = process.cwd(),
+  objective,
+  runner,
+  bin = process.env.PRESENT_BIN || process.env.TOTAL_RECALL_BIN || 'present',
+} = {}) {
+  const { runProcess } = await import('./worker.mjs');
+  const exec = runner || runProcess;
+  const resolvedProducer = String(producer || kind || 'system').trim();
+  const args = [
+    'project-manager', 'runs', 'intake-system',
+    '--producer', resolvedProducer,
+    ...(idempotencyKey ? ['--idempotency-key', String(idempotencyKey)] : []),
+    '--repo', String(repo || 'system'),
+    ...(project ? ['--project', String(project)] : []),
+    ...(taskId ? ['--task', String(taskId)] : []),
+    '--objective', String(objective || ''),
+    '--priority', String(priority),
+    '--json',
+  ];
+  const res = await exec(bin, args, { cwd, env: process.env, timeoutMs: 30_000, maxBytes: 512 * 1024 });
+  let parsed = null;
+  for (const line of String(res.stdout || '').trim().split(/\r?\n/).reverse()) {
+    try { parsed = JSON.parse(line); break; } catch { /* ignore */ }
+  }
+  return {
+    ok: res.exitCode === 0 && parsed?.ok !== false,
+    exitCode: res.exitCode,
+    projectManager: parsed,
+    ...(res.exitCode !== 0 ? { error: String(res.stderr || res.stdout || 'Project Manager intake-system failed').trim().slice(0, 400) } : {}),
+  };
+}
+
+/** Native local alert submission: requires verified owner identity AND Project Manager handoff ticket. */
 export async function submitAlertResponse(identity, {
   loadOwner = async () => {
     const { loadPluginModule } = await hostModule('plugin-runtime');
     return loadPluginModule('operator-alerts', 'response-owner', { activeRequired: true });
   }, manualRefusal = manualOrchestrationRefusal, launch = launchBackgroundDispatch,
-  lookup = exactJob, claimDependencies = {},
+  lookup = exactJob, claimDependencies = {}, pmHandoff, handoffDir,
 } = {}) {
   const refusal = await manualRefusal();
   if (refusal) return refusal;
+  const pmGate = requireProjectManagerHandoffTicket({
+    pmHandoff,
+    operation: 'alert-response',
+    surface: 'submitAlertResponse',
+    consume: true,
+    handoffDir,
+  });
+  if (!pmGate.ok) return pmGate;
   const denied = (failureKind, error) => ({ ok: false, failureKind, launchPrevented: true, error });
   if (process.env.TR_META_HARNESS_RUN || !identity ||
       Object.keys(identity).sort().join(',') !== 'agent,attemptId,conditionKey' ||
@@ -244,11 +302,19 @@ export async function submitAlertResponse(identity, {
   } catch { return unconfirmed(); }
 }
 
-/** Only the canonical Code Quality reservation can launch an isolated, retained repair. */
+/** Only the canonical Code Quality reservation with a Project Manager handoff ticket can launch an isolated repair. */
 export async function submitGateRepair(caseId, { load = reservedGateRepair, launch = launchBackgroundDispatch,
-  lookup = exactJob, manualRefusal = manualOrchestrationRefusal, route } = {}) {
+  lookup = exactJob, manualRefusal = manualOrchestrationRefusal, route, pmHandoff, handoffDir } = {}) {
   const refusal = await manualRefusal();
   if (refusal) return refusal;
+  const pmGate = requireProjectManagerHandoffTicket({
+    pmHandoff,
+    operation: 'gate-repair',
+    surface: 'submitGateRepair',
+    consume: true,
+    handoffDir,
+  });
+  if (!pmGate.ok) return pmGate;
   if (process.env.TR_META_HARNESS_RUN || !/^[a-f0-9]{24}$/.test(caseId || '')) {
     return { ok: false, failureKind: 'submission-bypass', launchPrevented: true };
   }
@@ -273,15 +339,24 @@ export async function submitGateRepair(caseId, { load = reservedGateRepair, laun
     gateRepair: { caseId, cwd, revision, branch, goal } } }));
 }
 
-/** In-process owner operation for durable, scoped Lesson Review follow-ups. */
+/** In-process owner operation for durable, scoped Lesson Review follow-ups (requires Project Manager handoff). */
 export async function submitLessonOrchestration(body, {
-  launch = launchDetachedJob, lookup = orchestrationJob,
+  launch = launchDetachedJob, lookup = orchestrationJob, pmHandoff, handoffDir,
 } = {}) {
   const refusal = await manualOrchestrationRefusal();
   if (refusal) throw jobError(403, refusal.error);
   if (process.env.TR_META_HARNESS_RUN) throw jobError(403, 'A managed worker cannot submit Metaharness jobs.');
-  const { key, cwd, goal, commandName, includedPlanOnly, autoLand, permissions } =
-    jobBody(body, ['key', 'cwd', 'goal', 'commandName', 'includedPlanOnly', 'autoLand', 'permissions', 'approvalPolicy']);
+  const { key, cwd, goal, commandName, includedPlanOnly, autoLand, permissions, pmHandoff: bodyHandoff } =
+    jobBody(body, ['key', 'cwd', 'goal', 'commandName', 'includedPlanOnly', 'autoLand', 'permissions', 'approvalPolicy', 'pmHandoff']);
+  const pmGate = requireProjectManagerHandoffTicket({
+    pmHandoff: pmHandoff ?? bodyHandoff,
+    cwd: typeof cwd === 'string' && path.isAbsolute(cwd) ? cwd : undefined,
+    operation: 'lesson-orchestration',
+    surface: 'submitLessonOrchestration',
+    consume: true,
+    handoffDir,
+  });
+  if (!pmGate.ok) throw jobError(403, pmGate.error);
   if (!/^[a-f0-9]{32}$/.test(jobText(key, 'job key', 32))) throw jobError(400, 'Invalid job key.');
   jobText(goal, 'goal');
   if (commandName !== undefined && !/^[a-z][a-z0-9-]{0,63}$/.test(jobText(commandName, 'command name', 64))) {

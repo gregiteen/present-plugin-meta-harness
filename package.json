@@ -1,6 +1,6 @@
 {
   "name": "tr-plugin-meta-harness",
-  "version": "0.5.85",
+  "version": "0.5.86",
   "description": "Present Metaharness plugin",
   "type": "module",
   "scripts": {
@@ -26,7 +26,7 @@
     "@gregiteen/ssss-cli": "0.18.0"
   },
   "devDependencies": {
-    "total-recall-brain": "3.52.46"
+    "total-recall-brain": "3.52.47"
   },
   "overrides": {
     "@ssss/cli": "npm:@gregiteen/ssss-cli@0.18.0",

@@ -56,7 +56,72 @@ export function diskHoldReasons(capacity, now = Date.now()) {
 
 export function canReserveCapacity(capacity) {
   return diskHoldReasons(capacity).length === 0 && capacity?.ok === true &&
-    capacity.verdict === 'admit';
+    capacity.verdict === 'admit' && evaluateNodeMemoryHealth(capacity).ok;
+}
+
+export const CLOUD_DAEMON_RAM_RESERVE_BYTES = 2 * 1024 ** 3;
+export const MIN_AVAILABLE_RAM_BYTES = 1024 ** 3;
+export const MAX_SAFE_SWAP_PERCENT = 70;
+const CLOUD_HOST_IDS = new Set(['cloud', 'cloud.mesh.ultrachat.app', '100.64.0.1', 'portfolio-site']);
+
+/** Evaluate optional System Monitor v2 memory/swap telemetry against anti-crash floors. */
+export function evaluateNodeMemoryHealth(capacity, {
+  isCloud = false,
+  minAvailableRamBytes = MIN_AVAILABLE_RAM_BYTES,
+  cloudReserveBytes = CLOUD_DAEMON_RAM_RESERVE_BYTES,
+  maxSwapPercent = MAX_SAFE_SWAP_PERCENT,
+} = {}) {
+  const mem = capacity?.memory;
+  if (!mem || typeof mem !== 'object') return { ok: true, reasons: [] };
+  const reasons = [];
+  if (Number.isFinite(mem.swapUsedPercent) && mem.swapUsedPercent > maxSwapPercent) {
+    reasons.push('swap-pressure-limit');
+  }
+  const ramFloor = isCloud ? Math.max(minAvailableRamBytes, cloudReserveBytes) : minAvailableRamBytes;
+  if (Number.isFinite(mem.availableBytes) && mem.availableBytes < ramFloor) {
+    reasons.push(isCloud ? 'cloud-daemon-ram-reserve' : 'ram-floor-limit');
+  }
+  return { ok: reasons.length === 0, reasons };
+}
+
+/** Composite anti-crash score (lower is better; Infinity = disqualified). */
+export function scoreExecutionNode(capacity, { isCloud = false } = {}) {
+  if (!capacity || capacity.ok !== true || capacity.verdict !== 'admit' || capacity.saturated === true) return Infinity;
+  if (diskHoldReasons(capacity).length > 0) return Infinity;
+  if (!evaluateNodeMemoryHealth(capacity, { isCloud }).ok) return Infinity;
+  const load = Number.isFinite(capacity.loadPerCore) ? capacity.loadPerCore : 1;
+  const jobs = Number.isSafeInteger(capacity.runningManagedJobs) ? capacity.runningManagedJobs : 0;
+  const mem = capacity.memory || {};
+  const swapPenalty = Number.isFinite(mem.swapUsedPercent) ? (mem.swapUsedPercent / 100) * 3 : 0;
+  const ramPenalty = Number.isFinite(mem.availableBytes) && Number.isFinite(mem.totalBytes) && mem.totalBytes > 0
+    ? (1 - Math.min(1, mem.availableBytes / mem.totalBytes)) * 2
+    : 0;
+  const cloudBias = isCloud ? 0.35 : 0;
+  return Number((load * 2 + jobs * 0.75 + swapPenalty + ramPenalty + cloudBias).toFixed(4));
+}
+
+/** Select the healthiest execution node across Cloud, Mac mini, MacBook Pro, and Cloudroom. */
+export function selectBestExecutionTarget(nodes = [], { cloudHosts = CLOUD_HOST_IDS } = {}) {
+  const isCloudHost = node => cloudHosts instanceof Set
+    ? cloudHosts.has(String(node || '').toLowerCase())
+    : Array.isArray(cloudHosts) && cloudHosts.includes(String(node || '').toLowerCase());
+  const ranked = [];
+  const rejected = [];
+  for (const entry of nodes) {
+    const id = entry?.node || entry?.hostname || 'unknown';
+    const isCloud = entry?.isCloud === true || isCloudHost(id);
+    const capacity = entry?.capacity;
+    const disk = capacity ? diskHoldReasons(capacity) : ['capacity-unavailable'];
+    const mem = capacity ? evaluateNodeMemoryHealth(capacity, { isCloud }) : { ok: false, reasons: ['capacity-unavailable'] };
+    const score = scoreExecutionNode(capacity, { isCloud });
+    if (!Number.isFinite(score)) {
+      rejected.push({ node: id, isCloud, reasons: [...new Set([...(capacity?.reasons || []), ...disk, ...mem.reasons])] });
+    } else {
+      ranked.push({ ...entry, node: id, isCloud, score });
+    }
+  }
+  ranked.sort((a, b) => a.score - b.score || String(a.node).localeCompare(String(b.node)));
+  return { selected: ranked[0] || null, ranked, rejected };
 }
 
 async function admissionSource({ cwd = process.cwd(), scratch } = {}) {
