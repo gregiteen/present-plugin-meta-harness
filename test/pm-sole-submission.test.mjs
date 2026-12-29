@@ -219,16 +219,18 @@ test('MH-PM-01: archiveStaleWaitingQueue archives waiting entries and preserves 
   assert.equal(res.remainingWaiting, 0);
 });
 
-test('MH-PM-02: assertBoundedDiscreteTask checks PM Objective line without false-positiving on embedded 5-doc context', () => {
+test('MH-PM-02: assertBoundedDiscreteTask checks PM Objective line without false-positiving on embedded 5-doc context or Phase 1-3 boilerplate', () => {
   const pmBrief = [
-    'Project: PROJECT_MANAGER',
-    'Objective: PM-COMP-01: Verify package.json version without modifying tracked files.',
-    'Context:',
+    'Project Manager assignment for PROJECT_MANAGER in /tmp/tr-plugin-project-manager.',
+    'Objective for this submission: PM-COMP-01: Verify package.json version without modifying tracked files.',
+    'Pre-sliced 5-document task context:',
     'PRD covers all repositories across Phase 1, Phase 2, Phase 3, and tr-plugin-git + tr-plugin-mesh.',
+    'Run these three phases in order.',
+    'Phase 1 — Analyze. Phase 2 — Improve. Phase 3 — Work.',
   ].join('\n');
   assert.doesNotThrow(() => assertBoundedDiscreteTask(pmBrief));
   assert.throws(
-    () => assertBoundedDiscreteTask('Objective: Refactor all repositories across Phase 1, Phase 2, Phase 3.\nContext: ok'),
+    () => assertBoundedDiscreteTask('Objective for this submission: Refactor all repositories across Phase 1, Phase 2, Phase 3.\nContext: ok'),
     /Unbounded multi-phase/i,
   );
 });

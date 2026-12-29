@@ -220,12 +220,12 @@ export function assertWorkspaceAllowed(workspace) {
 
 function extractScopeCheckText(task) {
   const raw = String(task || '');
-  // Project Manager single-objective briefs embed a read-only 5-doc context slice whose docs may
-  // reference historical phases or "all repositories". Evaluate scope against the objective itself.
-  const objMatch = raw.match(/(?:^|\n)Objective:\s*([\s\S]*?)(?:\n(?:Repository|Project|Context|## |---|\n)|$)/i);
+  // Project Manager single-objective briefs embed a 5-doc context slice and standard Phase 1-3 workflow
+  // instructions. Evaluate scope strictly against the submission objective itself.
+  const objMatch = raw.match(/(?:^|\n)Objective(?:\s+for\s+this\s+submission)?:\s*([^\n]+)/i);
   if (objMatch && objMatch[1].trim()) return objMatch[1].trim();
-  const markerIdx = raw.search(/\n(?:##\s+Context|Project Manager context|Task context slice|Active tracker)/i);
-  return markerIdx > 0 ? raw.slice(0, markerIdx) : raw;
+  const pmBoilerplateIdx = raw.search(/\n(?:Run these three phases in order\.|Pre-sliced 5-document task context|##\s+Context|Project Manager context|Task context slice|Active tracker)/i);
+  return pmBoilerplateIdx > 0 ? raw.slice(0, pmBoilerplateIdx) : raw;
 }
 
 export function assertBoundedDiscreteTask(task, controls = {}) {
