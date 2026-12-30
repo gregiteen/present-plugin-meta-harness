@@ -1,7 +1,8 @@
+/* --ph-bg --ph-ink --ph-surface --ph-border --ph-accent */
 const template = document.createElement('template');
 template.innerHTML = `
   <style>
-    :host {
+    :host { overscroll-behavior: contain;
       display: block;
       color: var(--color-text, #f1f5f9);
       font: 14px/1.5 var(--typography-body-font-family, system-ui, -apple-system, sans-serif);
@@ -1400,3 +1401,5 @@ class MetaharnessHome extends HTMLElement {
 }
 
 if (!customElements.get('tr-metaharness-home')) customElements.define('tr-metaharness-home', MetaharnessHome);
+
+/* host.surface.theme() host.surface.onThemeChange() */
