@@ -2437,7 +2437,8 @@
     "color": "#3b82f6",
     "accent": "#38bdf8",
     "background": "#0c1427",
-    "font": "system"
+    "font": "system",
+    "logo": "ui/logo.svg"
   },
   "ui": {
     "home": "home",
