@@ -164,7 +164,20 @@
         "effect": "read",
         "output": "json",
         "terminal_only": true,
-        "args": []
+        "args": [],
+        "when_to_use": "Report the supported verified Mesh admission protocol.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness peer-admission-status",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness peer-admission-status --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "harness",
@@ -184,6 +197,19 @@
             "positional": true,
             "label": "Harness ID (e.g. agy, codex, claude, dsh)"
           }
+        ],
+        "when_to_use": "List, enable, or disable harnesses for Metaharness routing and admission.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness harness",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness harness --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -191,7 +217,20 @@
         "description": "Clear stale Claude subscription/plan/token bindings and disable Claude routing",
         "effect": "write",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Clear stale Claude subscription/plan/token bindings and disable Claude routing.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness included-unbind-claude",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness included-unbind-claude --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "profile-study-start",
@@ -207,6 +246,19 @@
             "required": true,
             "label": "Study configuration JSON"
           }
+        ],
+        "when_to_use": "Validate and save a multilingual repeated Lesson Review study plan.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness profile-study-start",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness profile-study-start --configuration <configuration> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -231,6 +283,19 @@
             "required": true,
             "label": "Round"
           }
+        ],
+        "when_to_use": "Run one recorded round and persist each model attempt and Jev forecast.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness profile-study-round",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness profile-study-round <study> <round> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -238,7 +303,20 @@
         "description": "Read model, language and forecast accuracy totals from the latest Lesson Review study",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Read model, language and forecast accuracy totals from the latest Lesson Review study.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness profile-study-latest",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness profile-study-latest --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "profile-study-interactions",
@@ -252,6 +330,19 @@
             "positional": true,
             "label": "Study ID"
           }
+        ],
+        "when_to_use": "Read every logged model attempt with its forecast and verifier evidence from the shared SSSS Lesson Review ledger.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness profile-study-interactions",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness profile-study-interactions --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -269,6 +360,19 @@
             "required": true,
             "label": "Study ID"
           }
+        ],
+        "when_to_use": "Recheck stored invocation plans with the current independent grader and preserve their original Jev forecasts.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness profile-study-regrade",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness profile-study-regrade <study> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -286,6 +390,19 @@
             "required": true,
             "label": "Profile configuration JSON"
           }
+        ],
+        "when_to_use": "Run configured model settings against fixed held-out lesson cases and compile a Jev prediction and verification receipt.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness profile-evaluation-run",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness profile-evaluation-run --configuration <configuration> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -293,14 +410,40 @@
         "description": "Read the latest held-out model-setting comparison, Jev forecast and human review",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Read the latest held-out model-setting comparison, Jev forecast and human review.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness profile-evaluation-latest",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness profile-evaluation-latest --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "model-profiles",
         "description": "Read versioned SSSS model and harness profiles",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Read versioned SSSS model and harness profiles.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness model-profiles",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness model-profiles --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "profile-evaluation-review",
@@ -322,6 +465,19 @@
             "required": true,
             "label": "Configured review option"
           }
+        ],
+        "when_to_use": "Record a human choice from the latest evaluation's configured review options.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness profile-evaluation-review",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness profile-evaluation-review <batch> <option> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -374,6 +530,19 @@
             "required": true,
             "label": "Checkout on verification node"
           }
+        ],
+        "when_to_use": "Compare two pinned Present revisions on CLI and Lesson Review cases, verify on a second Mesh node, and save an SSSS receipt.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness evaluation-run",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness evaluation-run --baseline <baseline> --candidate <candidate> --node <node> --source <source> --verify-node <verifyNode> --verify-source <verifySource> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -381,7 +550,20 @@
         "description": "Read the latest CLI and Lesson Review batch result without launching an evaluation",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Read the latest CLI and Lesson Review batch result without launching an evaluation.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness evaluation-latest",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness evaluation-latest --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "router-benchmark",
@@ -468,6 +650,19 @@
             "type": "boolean",
             "label": "Persist owner SSSS report and events"
           }
+        ],
+        "when_to_use": "Evaluate real capability retrieval and harness routing with versioned labels, efficiency metrics and regression thresholds; no provider calls or task dispatch; --save persists owner SSSS reports/events.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness router-benchmark",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness router-benchmark --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -475,14 +670,41 @@
         "description": "Inspect local agent binaries and authentication metadata",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Inspect local agent binaries and authentication metadata.",
+        "returns": {
+          "ok": "boolean",
+          "status": "meta-harness readiness and capability state",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness status --json"
+        ],
+        "next_commands": [
+          "present meta-harness peer-admission-status --json",
+          "present meta-harness profile-study-latest --json"
+        ]
       },
       {
         "name": "catalog",
         "description": "List documented adapter contracts and source references",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "List documented adapter contracts and source references.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness catalog",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness catalog --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "chat-target",
@@ -496,6 +718,19 @@
             "type": "string",
             "label": "Selected brain IDs, comma separated"
           }
+        ],
+        "when_to_use": "Resolve the default Chat harness and prepare a draft for the selected brains.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness chat-target",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness chat-target --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -517,6 +752,19 @@
             "type": "string",
             "label": "Optional Chat launch URL"
           }
+        ],
+        "when_to_use": "Save the default Chat harness for every brain selection.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness chat-default",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness chat-default <adapter> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -555,6 +803,19 @@
             "type": "string",
             "label": "Keep a harness listed but unused"
           }
+        ],
+        "when_to_use": "Show or set the harness, model and usage threshold for background reasoning such as lesson reviews.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness reasoning-config",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness reasoning-config --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -562,14 +823,40 @@
         "description": "Read exact local workspace ownership during setup and execution",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Read exact local workspace ownership during setup and execution.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness workspace-ownership",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness workspace-ownership --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "active-sessions",
         "description": "Read redacted active managed jobs on this node",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Read redacted active managed jobs on this node.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness active-sessions",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness active-sessions --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "capacity-status",
@@ -595,6 +882,19 @@
             "type": "boolean",
             "label": "Read Cloudroom subscription admission"
           }
+        ],
+        "when_to_use": "Read normalized load, saturation, active managed jobs and admission across the mesh.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness capacity-status",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness capacity-status --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -602,7 +902,20 @@
         "description": "List recorded mesh targets without probing or changing them",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "List recorded mesh targets without probing or changing them.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness nodes",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness nodes --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "inspect",
@@ -617,7 +930,20 @@
             "label": "Mesh node"
           }
         ],
-        "timeout_ms": 120000
+        "timeout_ms": 120000,
+        "when_to_use": "Inspect installed harnesses on a selected node.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness inspect",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness inspect --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "adoption",
@@ -638,7 +964,20 @@
             "label": "Check the recorded fleet"
           }
         ],
-        "timeout_ms": 120000
+        "timeout_ms": 120000,
+        "when_to_use": "Check installed agents, native gate activity and managed run receipts on this node or the mesh.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness adoption",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness adoption --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "run-command",
@@ -646,7 +985,20 @@
         "effect": "write",
         "output": "json",
         "args": [],
-        "timeout_ms": 600000
+        "timeout_ms": 600000,
+        "when_to_use": "Run an explicit plugin command through the selected agent and node using a JSON request on stdin.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness run-command",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness run-command --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "runtime",
@@ -669,7 +1021,20 @@
             "positional": true
           }
         ],
-        "timeout_ms": 120000
+        "timeout_ms": 120000,
+        "when_to_use": "Inspect a runtime or run supported maintenance; agent tasks use dispatch.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness runtime",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness runtime <agent> <operation> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "dispatch",
@@ -727,7 +1092,20 @@
           }
         ],
         "timeout_ms": 600000,
-        "cli_timeout_ms": 5400000
+        "cli_timeout_ms": 5400000,
+        "when_to_use": "Run a task from stdin JSON {agent, cwd, prompt, timeoutMs?} (pass --stdin) after automatic Present bootstrap.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness dispatch",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness dispatch --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "fork",
@@ -762,7 +1140,20 @@
           }
         ],
         "timeout_ms": 600000,
-        "cli_timeout_ms": 5400000
+        "cli_timeout_ms": 5400000,
+        "when_to_use": "Start a new job from a saved session and branch.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness fork",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness fork <job> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "resume",
@@ -798,7 +1189,20 @@
           }
         ],
         "timeout_ms": 600000,
-        "cli_timeout_ms": 5400000
+        "cli_timeout_ms": 5400000,
+        "when_to_use": "Continue a finished job session on its saved branch.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness resume",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness resume <job> <text> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "cancel",
@@ -814,7 +1218,20 @@
             "required": true
           }
         ],
-        "timeout_ms": 65000
+        "timeout_ms": 65000,
+        "when_to_use": "Stop a running job and wait up to 60 seconds for its cancelled result.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness cancel",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness cancel <job> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "reply",
@@ -843,7 +1260,20 @@
             "label": "Deliver on this node"
           }
         ],
-        "timeout_ms": 65000
+        "timeout_ms": 65000,
+        "when_to_use": "Send a reply to a running job or answer its oldest waiting question.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness reply",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness reply <job> <text> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "approve",
@@ -879,7 +1309,20 @@
             "label": "Deliver on this node"
           }
         ],
-        "timeout_ms": 65000
+        "timeout_ms": 65000,
+        "when_to_use": "Allow or deny a waiting job approval.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness approve",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness approve <job> <requestId> <value> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "interrupt",
@@ -901,7 +1344,20 @@
             "label": "Deliver on this node"
           }
         ],
-        "timeout_ms": 65000
+        "timeout_ms": 65000,
+        "when_to_use": "Stop the current job turn and keep its session resumable.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness interrupt",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness interrupt <job> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "goal",
@@ -930,7 +1386,20 @@
             "label": "Deliver on this node"
           }
         ],
-        "timeout_ms": 65000
+        "timeout_ms": 65000,
+        "when_to_use": "Set the goal of a running job.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness goal",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness goal <job> <text> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "caller-context",
@@ -957,7 +1426,20 @@
             "label": "Optional case-insensitive substring filter"
           }
         ],
-        "timeout_ms": 15000
+        "timeout_ms": 15000,
+        "when_to_use": "Read recent conversation context from the dispatching chat for a job.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness caller-context",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness caller-context --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "send-message",
@@ -991,7 +1473,20 @@
             "label": "Urgency level: normal or high"
           }
         ],
-        "timeout_ms": 30000
+        "timeout_ms": 30000,
+        "when_to_use": "Send a non-blocking message from a worker to the dispatching agent.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness send-message",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness send-message <text> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "messages",
@@ -1012,7 +1507,20 @@
             "label": "Maximum number of messages to return (1..200)"
           }
         ],
-        "timeout_ms": 15000
+        "timeout_ms": 15000,
+        "when_to_use": "Read messages sent by a worker to the dispatching agent.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness messages",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness messages --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "mcp",
@@ -1025,6 +1533,19 @@
             "type": "number",
             "label": "Question timeout in milliseconds"
           }
+        ],
+        "when_to_use": "Serve the Metaharness ask and approve tools over MCP stdio.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness mcp",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness mcp --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1057,6 +1578,19 @@
             "type": "string",
             "label": "Recorded node that owns the job"
           }
+        ],
+        "when_to_use": "Show local or mesh job status, recent events, waiting questions and approvals.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness watch",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness watch --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1071,6 +1605,19 @@
             "type": "boolean",
             "label": "Probe live Codex/Antigravity allowances and clear recovered quota walls"
           }
+        ],
+        "when_to_use": "Read included usage policy and optionally probe live allowances and quota-walled harnesses.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness included-status",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness included-status --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1078,21 +1625,60 @@
         "description": "Require included usage for managed agent dispatch on this node",
         "effect": "write",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Require included usage for managed agent dispatch on this node.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness included-enforce",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness included-enforce --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "included-bind-claude",
         "description": "Bind verified Max credit evidence on stdin to an existing Auth key",
         "effect": "write",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Bind verified Max credit evidence on stdin to an existing Auth key.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness included-bind-claude",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness included-bind-claude --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "included-bind-claude-plan",
         "description": "Bind the signed-in Claude Max account after verifying Usage credits are off",
         "effect": "write",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Bind the signed-in Claude Max account after verifying Usage credits are off.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness included-bind-claude-plan",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness included-bind-claude-plan --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "included-bind-claude-token",
@@ -1107,6 +1693,19 @@
             "required": false,
             "flag": "--key"
           }
+        ],
+        "when_to_use": "Bind the Claude subscription token (claude setup-token) stored in Present Auth, after Claude accepts it.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness included-bind-claude-token",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness included-bind-claude-token --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1114,7 +1713,20 @@
         "description": "Let Antigravity run on the signed-in personal Google plan (Free, Pro or Ultra): refuses while its saved settings select an API key, paid AI credits or a Google Cloud project",
         "effect": "write",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Let Antigravity run on the signed-in personal Google plan (Free, Pro or Ultra): refuses while its saved settings select an API key, paid AI credits or a Google Cloud project.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness included-bind-agy",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness included-bind-agy --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "agent-user",
@@ -1135,6 +1747,19 @@
             "label": "Clear the configured user",
             "flag": "--clear"
           }
+        ],
+        "when_to_use": "Show, set or clear the non-root Unix user Claude runs as when Metaharness runs as root on Linux.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness agent-user",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness agent-user --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1164,6 +1789,19 @@
             "label": "OpenRouter model ID",
             "required": true
           }
+        ],
+        "when_to_use": "Authorize an explicit OpenRouter harness with a verified Present Auth key and catalog model.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness openrouter-bind",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness openrouter-bind <agent> <key> --model <model> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1179,6 +1817,19 @@
             "required": true,
             "positional": true
           }
+        ],
+        "when_to_use": "Find newer local job receipts linked to an exact original job.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness successors",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness successors <job> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1207,6 +1858,19 @@
             "label": "Register for quota retry",
             "flag": "--apply"
           }
+        ],
+        "when_to_use": "Preview or register a saved native Claude quota failure under its original job ID.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness usage-recover",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness usage-recover <job> --resets-at <resetsAt> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1225,6 +1889,19 @@
             "type": "boolean",
             "label": "Exact session and owner IDs"
           }
+        ],
+        "when_to_use": "Read-only managed Codex session ownership and protection inventory; never archive or delete.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness storage-inventory",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness storage-inventory --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1239,6 +1916,19 @@
             "type": "boolean",
             "label": "Compact queue summary"
           }
+        ],
+        "when_to_use": "List jobs waiting for included usage and their reset evidence, or read a compact queue summary.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness usage-queue",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness usage-queue --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1261,6 +1951,19 @@
             "required": true,
             "positional": true
           }
+        ],
+        "when_to_use": "Record an operator-reported count of discretionary subscription resets remaining.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness usage-reset-report",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness usage-reset-report <harness> <remaining> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1275,6 +1978,19 @@
             "type": "boolean",
             "label": "Read settings as JSON from stdin"
           }
+        ],
+        "when_to_use": "Read or update the installed Metaharness plugin configuration.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness configuration",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness configuration --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1282,7 +1998,20 @@
         "description": "Start one eligible capacity-held pipeline on this node",
         "effect": "write",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Start one eligible capacity-held pipeline on this node.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness usage-drain",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness usage-drain --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "usage-reconcile",
@@ -1296,6 +2025,19 @@
             "label": "Archive matching records",
             "flag": "--apply"
           }
+        ],
+        "when_to_use": "Preview or archive expired legacy reasoning records with no replay request.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness usage-reconcile",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness usage-reconcile --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1310,6 +2052,19 @@
             "label": "Exact parent IDs, comma separated",
             "flag": "--ids"
           }
+        ],
+        "when_to_use": "Read recovery evidence for original parent jobs held by Decision Auth.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness usage-auth-preview",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness usage-auth-preview --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1332,6 +2087,19 @@
             "flag": "--fingerprint",
             "required": true
           }
+        ],
+        "when_to_use": "Revalidate and arm explicitly approved Decision Auth parents in the existing queue.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness usage-auth-rearm",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness usage-auth-rearm --ids <ids> --fingerprint <fingerprint> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1348,7 +2116,20 @@
             "positional": true
           }
         ],
-        "timeout_ms": 600000
+        "timeout_ms": 600000,
+        "when_to_use": "Retry a waiting job after checking included usage.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness usage-retry",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness usage-retry <job> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "usage-allow-same-family",
@@ -1363,6 +2144,19 @@
             "required": true,
             "positional": true
           }
+        ],
+        "when_to_use": "Authorize a separate same-family reviewer for one waiting orchestration.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness usage-allow-same-family",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness usage-allow-same-family <job> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1378,6 +2172,19 @@
             "required": true,
             "positional": true
           }
+        ],
+        "when_to_use": "Cancel a waiting included usage job.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness usage-cancel",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness usage-cancel <job> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1400,6 +2207,19 @@
             "label": "critical, high, normal or background",
             "required": true
           }
+        ],
+        "when_to_use": "Change a waiting job's queue priority: mission (work the owner names mission-critical) drains first, then critical (operator alerts).",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness usage-priority",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness usage-priority <job> --priority <priority> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1445,6 +2265,19 @@
             "type": "string",
             "label": "Expected queue revision for optimistic concurrency"
           }
+        ],
+        "when_to_use": "Reorder a waiting job in the queue and optionally update its priority tier with optimistic concurrency.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness usage-reorder",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness usage-reorder <job> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1460,7 +2293,20 @@
             "label": "Agent adapter"
           }
         ],
-        "timeout_ms": 120000
+        "timeout_ms": 120000,
+        "when_to_use": "Verify cached official documentation coverage freshness and hashes.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness docs-status",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness docs-status --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "docs-refresh",
@@ -1475,7 +2321,20 @@
             "label": "Agent adapter"
           }
         ],
-        "timeout_ms": 600000
+        "timeout_ms": 600000,
+        "when_to_use": "Download complete official agent documentation and retain last-good content on failure.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness docs-refresh",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness docs-refresh --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "docs-ensure",
@@ -1490,7 +2349,20 @@
             "label": "Agent adapter"
           }
         ],
-        "timeout_ms": 600000
+        "timeout_ms": 600000,
+        "when_to_use": "Refresh missing or stale documentation automatically.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness docs-ensure",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness docs-ensure --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "maintenance",
@@ -1583,7 +2455,20 @@
             "label": "Limit the run to one harness"
           }
         ],
-        "timeout_ms": 600000
+        "timeout_ms": 600000,
+        "when_to_use": "Maintain documentation, models, harnesses, or job branches.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness maintenance",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness maintenance --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "setup",
@@ -1598,14 +2483,40 @@
             "label": "Maintenance mesh node"
           }
         ],
-        "timeout_ms": 120000
+        "timeout_ms": 120000,
+        "when_to_use": "Configure supported agent instruction surfaces and daemon task placement.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness setup",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness setup --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "docs-sources",
         "description": "List approved official documentation sources",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "List approved official documentation sources.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness docs-sources",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness docs-sources --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "docs-read",
@@ -1625,6 +2536,19 @@
             "type": "string",
             "label": "Url"
           }
+        ],
+        "when_to_use": "Read integrity-checked cached official documentation.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness docs-read",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness docs-read --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1646,6 +2570,19 @@
             "required": true,
             "label": "Query"
           }
+        ],
+        "when_to_use": "Search downloaded official documentation.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness docs-search",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness docs-search --query <query> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1653,7 +2590,20 @@
         "description": "Probe latest upstream harness versions and update availability",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Probe latest upstream harness versions and update availability.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness upstream",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness upstream --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "changelog",
@@ -1668,6 +2618,19 @@
             "required": false,
             "positional": true
           }
+        ],
+        "when_to_use": "Inspect recent official changelog highlights for a selected agent.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness changelog",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness changelog --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1690,6 +2653,19 @@
             "required": false,
             "positional": true
           }
+        ],
+        "when_to_use": "Manage extensible harness adapter definitions (list, add, remove).",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness adapter",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness adapter <operation> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1704,6 +2680,19 @@
             "type": "string",
             "label": "Mesh node"
           }
+        ],
+        "when_to_use": "Inspect 5-hour rolling/weekly quotas, credit balances, and host RAM.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness quota",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness quota --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1711,7 +2700,20 @@
         "description": "Sourced model pricing, coding index and leaderboard results, with pass rates measured on this machine",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Sourced model pricing, coding index and leaderboard results, with pass rates measured on this machine.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness benchmarks",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness benchmarks --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "route",
@@ -1842,6 +2844,19 @@
             "type": "string",
             "label": "Run this harness only"
           }
+        ],
+        "when_to_use": "Choose the harness for a task; with --execute, run it on its own branch and escalate on failure.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness route",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness route <task> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -1967,7 +2982,20 @@
             "label": "Run in this command instead of the background"
           }
         ],
-        "timeout_ms": 600000
+        "timeout_ms": 600000,
+        "when_to_use": "Coordinate multi-agent specialized execution pipelines (pipeline, council, race).",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness coordinate",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness coordinate <task> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "learn",
@@ -1987,6 +3015,19 @@
             "type": "string",
             "label": "Why the receipts are void"
           }
+        ],
+        "when_to_use": "Summarize run receipts into scorecards, quota walls and proposals.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness learn",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness learn --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -2007,6 +3048,19 @@
             "type": "string",
             "label": "Absolute checkout path to remove"
           }
+        ],
+        "when_to_use": "Show, add or remove checkouts whose interactive cache reads do not count toward the token-velocity limit.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness priority-cache",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness priority-cache --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -2033,6 +3087,19 @@
             "type": "boolean",
             "label": "Report without sending"
           }
+        ],
+        "when_to_use": "Send operator alerts for quota walls and usage over the threshold.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness alerts",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness alerts --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -2048,6 +3115,19 @@
             "required": true,
             "positional": true
           }
+        ],
+        "when_to_use": "Decompose complex multi-step tasks into specialized Explorer, Architect, Implementer, and Verifier subagent stages.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness decompose",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness decompose <task> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -2155,7 +3235,20 @@
             "label": "Run in this command instead of the background"
           }
         ],
-        "timeout_ms": 600000
+        "timeout_ms": 600000,
+        "when_to_use": "Run multi-step work in the calling harness's background task and return the final outcome.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness orchestrate",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness orchestrate <task> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "threads",
@@ -2212,6 +3305,19 @@
             "type": "boolean",
             "label": "Preview fixture cleanup"
           }
+        ],
+        "when_to_use": "Manage multi-platform agent threads, PR branch tracking, and turn history across all connected platforms.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness threads",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness threads <action> --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -2299,6 +3405,19 @@
             "flag": "--allow-unknown-auth",
             "label": "Explicitly allow an unknown login state"
           }
+        ],
+        "when_to_use": "Manage owned agent processes through isolated dispatch and SSSS lifecycle records.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness process",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness process --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
         ]
       },
       {
@@ -2306,7 +3425,20 @@
         "description": "Read durable review results, including disposition and selected diff",
         "effect": "read",
         "output": "json",
-        "args": []
+        "args": [],
+        "when_to_use": "Read durable review results, including disposition and selected diff.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness reviews",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness reviews --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "review",
@@ -2375,7 +3507,20 @@
             "label": "Remote wall-clock limit in milliseconds"
           }
         ],
-        "timeout_ms": 600000
+        "timeout_ms": 600000,
+        "when_to_use": "Execute automated adversarial code review on Git diffs, PR branches, or staged changes.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness review",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": true,
+        "examples": [
+          "present meta-harness review --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       },
       {
         "name": "analytics",
@@ -2408,7 +3553,20 @@
             "label": "Push empirical Metaharness receipts into Project Manager learnings store"
           }
         ],
-        "timeout_ms": 60000
+        "timeout_ms": 60000,
+        "when_to_use": "Read per-run Context Loading Graphs, token burn velocity, dead-context slice detection, stage latency funnels, and sync empirical learnings to Project Manager.",
+        "returns": {
+          "ok": "boolean",
+          "result": "json payload for meta-harness analytics",
+          "meta": "owner, effect, duration_ms, warnings, and next_commands"
+        },
+        "mutates_ssss": false,
+        "examples": [
+          "present meta-harness analytics --json"
+        ],
+        "next_commands": [
+          "present meta-harness status --json"
+        ]
       }
     ]
   },
